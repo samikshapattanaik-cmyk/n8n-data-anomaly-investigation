@@ -9,7 +9,7 @@ On a normal day, nobody gets an email.
 
 ![The n8n flow after a run: the check found an anomaly, Claude investigated it and the alert email was sent](docs/images/n8n-flow.png)
 
-*A run for 20 December, where only 7 of 24 hours of data had loaded. Claude found the cause, so the Anomaly Alert Summary was sent.*
+*A test run where a metric was off. Claude found a likely cause, so the Anomaly Alert Summary was sent.*
 
 **Built with** n8n (Docker), BigQuery Sandbox, SQL and Claude Code. All data is synthetic.
 
