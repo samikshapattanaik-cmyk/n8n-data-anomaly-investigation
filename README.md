@@ -1,7 +1,7 @@
 # Data Anomaly Investigation with n8n
 
-When conversion rate drops overnight, the first question is usually not "what happened to the business?" but "can I trust this
-number?" I built this project around that question.
+Conversion rate is down 40% this morning. Is the business in trouble, or is the data just late? Until someone knows, nobody should act on
+that number. This project does the first checks automatically, so the person who owns the metric starts with facts instead of panic.
 
 Every morning, n8n checks three e-commerce metrics in BigQuery. If one of them is far off its 7-day baseline, Claude Code
 investigates with read-only queries and writes a short brief. The brief is emailed to one person, who decides what happens next.
@@ -194,12 +194,12 @@ n8n's AI Agent node works with OpenAI, Azure OpenAI, Gemini, Mistral, or a local
 stay the same, and the text in `CLAUDE.md` becomes the agent's instructions. The safety script does not move along, because it only works in
 Claude Code. So the read-only key and the views without ids matter even more, and I would only let the agent run a few fixed queries.
 
-### Two bigger flows I would build next
+### What else could be possible with this setup
 
-These are designs, not built here. If one prompt can do the job, it doesn't need n8n. These two need several systems, agents with different
-access, a person's approval and days of waiting in between.
+These two flows are only ideas and have not been built or tested. If one prompt can do the job, it doesn't need n8n. These would need
+several systems, agents with different access, a person's approval and days of waiting in between.
 
-**1. Release tracking guard:** did the new website version break the GA4 tracking?
+**Idea 1, release tracking guard:** did the new website version break the GA4 tracking?
 
 ```text
 Website release (webhook)
@@ -212,9 +212,9 @@ Website release (webhook)
                                          after 3 failed rounds: hand over to a person
 ```
 
-**What triggers it:** the release job in GitHub calls an n8n webhook as soon as the new version is on the test site.
+**What would trigger it:** the release job in GitHub could call an n8n webhook as soon as the new version is on the test site.
 
-| Step | Who does it | How |
+| Step | Who could do it | How |
 |---|---|---|
 | Test purchase | Script | n8n's GitHub node starts a Playwright script in GitHub Actions and waits for it to finish |
 | Compare events | n8n + agent 1 | A BigQuery node gets the test events (GA4 streaming export). An AI Agent node compares them with the tracking plan |
@@ -222,10 +222,10 @@ Website release (webhook)
 | Approve the ticket | Person | "Send and wait for response" in Slack or Teams, then the Jira node creates the ticket |
 | Wait and test again | n8n | A Wait node continues when the release job reports the fix. An IF node counts the rounds |
 
-*Why n8n:* the fix can take days. n8n remembers where it was, tests again when the fix is released and stops after three rounds. Agent 1 sees only
-test events and agent 2 only release notes, and neither can change the website.
+*Why n8n:* the fix can take days. n8n can remember where it was, test again when the fix is released and stop after three rounds. Agent 1 would
+see only test events and agent 2 only release notes, and neither could change the website.
 
-**2. Campaign budget guard:** is the campaign failing, or only the tracking?
+**Idea 2, campaign budget guard:** is the campaign failing, or only the tracking?
 
 ```text
 Every hour: ad spend up, but purchases down?
@@ -239,10 +239,10 @@ Every hour: ad spend up, but purchases down?
                                              └─> next day: did it help? save the result
 ```
 
-**What triggers it:** a Schedule Trigger runs every hour. An IF node only continues when today's spend is well above normal and purchases are well
+**What would trigger it:** a Schedule Trigger every hour. An IF node would only continue when today's spend is well above normal and purchases are well
 below normal for that time of day.
 
-| Step | Who does it | How |
+| Step | Who could do it | How |
 |---|---|---|
 | Get spend and purchases | n8n | Google Ads node for the spend, BigQuery node for the purchases (GA4 streaming export) |
 | Check the tracking | Agent 1 | AI Agent node that can open the landing page and run fixed queries on UTM tags and events |
@@ -251,8 +251,8 @@ below normal for that time of day.
 | Approve | Person | "Send and wait for response" in Slack or Teams |
 | Pause and follow up | n8n | HTTP Request node to the Google Ads API. A Wait node checks again after a day, and a BigQuery node saves the result |
 
-*Why n8n:* pausing a good campaign because of a broken tag costs money, so two agents look at it separately before a third one compares. The
-agents can only read. Only n8n has the key that can pause a campaign, and only after a person says yes.
+*Why n8n:* pausing a good campaign because of a broken tag costs money, so two agents would look at it separately before a third one compares.
+The agents could only read. Only n8n would have the key that can pause a campaign, and use it only after a person says yes.
 
 ## Good to know
 
