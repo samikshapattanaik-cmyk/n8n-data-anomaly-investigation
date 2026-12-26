@@ -1,0 +1,37 @@
+# n8n Community Edition (free, self-hosted).
+#   cp .env.example .env        then fill it in
+#   docker compose up -d        n8n on http://localhost:5678
+#   docker compose --profile tunnel up -d    also starts the Cloudflare Tunnel
+#
+# Claude runs in the cloud and returns its brief to the waiting n8n flow, so n8n needs a
+# public HTTPS address. The optional tunnel provides one. See docs/n8n-setup.md, step 2.
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.50.19
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"      # editor is reachable from this machine only
+    environment:
+      GENERIC_TIMEZONE: Europe/Stockholm
+      TZ: Europe/Stockholm
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set it in n8n/.env}
+      WEBHOOK_URL: ${N8N_PUBLIC_URL:-http://localhost:5678/}   # base of the resume URL sent to Claude
+      N8N_PROXY_HOPS: 1
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: 336   # hours: 14 days of runs, which is the all-clear log
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      - n8n
+
+volumes:
+  n8n_data:

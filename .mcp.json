@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "bigquery": {
+      "command": "bash",
+      "args": [
+        "-c",
+        "if [ -n \"$GCP_SA_KEY_B64\" ]; then umask 077; printf %s \"$GCP_SA_KEY_B64\" | base64 -d > /tmp/bq-viewer.json; export GOOGLE_APPLICATION_CREDENTIALS=/tmp/bq-viewer.json; fi; if ! grep -Eq '\"type\": *\"service_account\"' \"$GOOGLE_APPLICATION_CREDENTIALS\"; then echo \"No service account key found. A personal Google login is not used. See docs/setup.md, Read-only key for Claude.\" >&2; exit 1; fi; exec npx -y @toolbox-sdk/server@1.21.0 --prebuilt bigquery --stdio"
+      ],
+      "env": {
+        "BIGQUERY_PROJECT": "${BQ_PROJECT_ID}",
+        "BIGQUERY_LOCATION": "EU",
+        "BIGQUERY_WRITE_MODE": "blocked",
+        "BIGQUERY_MAXIMUM_BYTES_BILLED": "1000000000"
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+[
+  {"name": "event_date",              "type": "DATE",    "mode": "REQUIRED", "description": "Session start date (Europe/Stockholm)."},
+  {"name": "session_start_hour",      "type": "INT64",   "mode": "REQUIRED", "description": "Hour of session start, 0-23. Used for load-completeness checks."},
+  {"name": "user_pseudo_id",          "type": "STRING",  "mode": "NULLABLE", "description": "SYNTHETIC pseudonymous device id. NULL for consent-denied cookieless pings. Never exposed in reporting views."},
+  {"name": "session_id",              "type": "INT64",   "mode": "NULLABLE", "description": "SYNTHETIC ga_session_id (unix seconds). NULL for consent-denied cookieless pings. Never exposed in reporting views."},
+  {"name": "device_category",         "type": "STRING",  "mode": "REQUIRED", "description": "mobile | desktop | tablet"},
+  {"name": "default_channel_group",   "type": "STRING",  "mode": "REQUIRED", "description": "Organic Search | Direct | Paid Search | Paid Social | Email | Referral"},
+  {"name": "analytics_consent_state", "type": "STRING",  "mode": "REQUIRED", "description": "granted | denied (Consent Mode v2 analytics_storage)"},
+  {"name": "purchases",               "type": "INT64",   "mode": "REQUIRED", "description": "Purchase events in the session (or cookieless ping group)."},
+  {"name": "revenue",                 "type": "NUMERIC", "mode": "REQUIRED", "description": "Purchase revenue in SEK."}
+]

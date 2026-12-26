@@ -1,0 +1,392 @@
+{
+  "name": "0830 Anomaly Gate",
+  "nodes": [
+    {
+      "id": "n1",
+      "name": "Every day 08:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 8 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "n2",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "n2-0",
+              "name": "bq_project_id",
+              "type": "string",
+              "value": "your-sandbox-project"
+            },
+            {
+              "id": "n2-1",
+              "name": "routine_fire_url",
+              "type": "string",
+              "value": "https://api.anthropic.com/v1/claude_code/routines/trig_REPLACE_ME/fire"
+            },
+            {
+              "id": "n2-2",
+              "name": "owner_email",
+              "type": "string",
+              "value": "owner@example.com"
+            },
+            {
+              "id": "n2-3",
+              "name": "sender_email",
+              "type": "string",
+              "value": "sender@example.com"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n3",
+      "name": "Query metric checks",
+      "type": "n8n-nodes-base.googleBigQuery",
+      "typeVersion": 2.1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "executeQuery",
+        "projectId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.bq_project_id }}"
+        },
+        "sqlQuery": "-- 02_n8n_0830_gate.sql\n-- This is the query n8n runs at 08:30 (Stockholm time). It gets the check result for one date.\n-- If I change it here, I also need to paste it into the BigQuery node in n8n.\n--\n-- It always returns one row. If the date has no data, the LEFT JOIN finds nothing and the status is NO_DATA.\n-- n8n starts the Claude investigation when the status is ANOMALY or NO_DATA. Anything else means no email.\n-- =====================================================================\n\n-- The demo data ends on 2026-12-20, so I set the date by hand. Dates to test with:\n--   2026-12-19  normal day, no email\n--   2026-12-20  data only partly loaded\n--   2026-12-04  consent denied spike\n--   2026-12-12  mobile conversion falls\n-- With live data, use this instead: DATE_SUB(CURRENT_DATE('Europe/Stockholm'), INTERVAL 1 DAY)\nWITH run_config AS (\n  SELECT DATE '2026-12-20' AS check_date\n)\n\nSELECT\n  run_config.check_date,\n  IFNULL(checks.status, 'NO_DATA') AS status,\n  checks.sessions_check,\n  checks.conversion_rate_check,\n  checks.average_order_value_check\nFROM run_config\nLEFT JOIN analytics_reporting.vw_daily_metric_checks AS checks\n  ON checks.event_date = run_config.check_date;\n",
+        "options": {
+          "location": "EU"
+        }
+      }
+    },
+    {
+      "id": "n4",
+      "name": "Did any metric breach?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ ['ANOMALY','NO_DATA'].includes($json.status) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "n5",
+      "name": "All clear (no email)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        880,
+        180
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "n5-0",
+              "name": "status",
+              "type": "string",
+              "value": "={{ $json.status }}"
+            },
+            {
+              "id": "n5-1",
+              "name": "check_date",
+              "type": "string",
+              "value": "={{ $json.check_date }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n6",
+      "name": "Start Claude investigation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        -120
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": false,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.routine_fire_url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2026-10-21"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: JSON.stringify({ run_id: 'n8n-' + $execution.id, resume_url: $execution.resumeUrl, ...$json }) }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "n7",
+      "name": "Wait for triage brief",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        -200
+      ],
+      "webhookId": "a3f0c2b4-6d1e-4c57-9b8a-0830a0830a08",
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 45,
+        "resumeUnit": "minutes",
+        "options": {}
+      }
+    },
+    {
+      "id": "n8",
+      "name": "Did Claude find a cause?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        -200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ ['LIKELY_LATE_PARTIAL_DATA','CONSENT_MIX_SHIFT'].includes($json.body?.verdict) && !!$json.body?.email_subject && !!$json.body?.brief_text }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "n9",
+      "name": "Email: Anomaly Alert Summary",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        -300
+      ],
+      "parameters": {
+        "resource": "email",
+        "operation": "send",
+        "fromEmail": "={{ $('Settings').first().json.sender_email || $('Settings').first().json.owner_email }}",
+        "toEmail": "={{ $('Settings').first().json.owner_email }}",
+        "subject": "={{ $json.body.email_subject }}",
+        "emailFormat": "text",
+        "text": "=Hi,\n\nThe 08:30 check found a change in the data for {{ $('Query metric checks').first().json.check_date }}. Claude looked into it and found a likely cause.\n\nWHAT THE CHECK FOUND\n- Sessions: {{ ($('Query metric checks').first().json.sessions_check || 'No data loaded').replace('Sessions ', '') }}\n- Conversion rate: {{ ($('Query metric checks').first().json.conversion_rate_check || 'No data loaded').replace('Conversion rate ', '') }}\n- Average order value: {{ ($('Query metric checks').first().json.average_order_value_check || 'No data loaded').replace('Average order value ', '') }}\n\nCLAUDE'S BRIEF\n{{ $json.body.brief_text }}\n\nWHAT TO DO NOW\nRead the brief and check that you agree. If you do, decide who else needs to know. Only you have received this email.\n\nRun: n8n-{{ $execution.id }}",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "n10",
+      "name": "Email: human investigation needed",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        -40
+      ],
+      "parameters": {
+        "resource": "email",
+        "operation": "send",
+        "fromEmail": "={{ $('Settings').first().json.sender_email || $('Settings').first().json.owner_email }}",
+        "toEmail": "={{ $('Settings').first().json.owner_email }}",
+        "subject": "=[Anomaly Alert] {{ $('Query metric checks').first().json.check_date }}: human investigation needed",
+        "emailFormat": "text",
+        "text": "=Hi,\n\nThe 08:30 check found a problem in the data for {{ $('Query metric checks').first().json.check_date }}. The cause is not known. An analyst needs to investigate.\n\nWHAT THE CHECK FOUND\n- Sessions: {{ ($('Query metric checks').first().json.sessions_check || 'No data loaded').replace('Sessions ', '') }}\n- Conversion rate: {{ ($('Query metric checks').first().json.conversion_rate_check || 'No data loaded').replace('Conversion rate ', '') }}\n- Average order value: {{ ($('Query metric checks').first().json.average_order_value_check || 'No data loaded').replace('Average order value ', '') }}\n\nWHAT CLAUDE FOUND\n{{ $json.body?.verdict === 'ANOMALY_CONFIRMED_CAUSE_UNDETERMINED' && $json.body?.brief_text ? $json.body.brief_text : 'Claude did not return a usable brief, so nothing has been ruled out yet. Start with these checks: has the whole day loaded, did more visitors deny consent, and is the change in one device or channel?' }}\n\nWHAT TO DO NOW\nAsk an analyst to investigate before anyone acts on these numbers. Only you have received this email.\n\nClaude session: {{ $('Start Claude investigation').isExecuted ? ($('Start Claude investigation').first(0)?.json?.claude_code_session_url ?? 'not started') : 'not started' }}\nRun: n8n-{{ $execution.id }}",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every day 08:30": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Query metric checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query metric checks": {
+      "main": [
+        [
+          {
+            "node": "Did any metric breach?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Did any metric breach?": {
+      "main": [
+        [
+          {
+            "node": "Start Claude investigation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "All clear (no email)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Claude investigation": {
+      "main": [
+        [
+          {
+            "node": "Wait for triage brief",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email: human investigation needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for triage brief": {
+      "main": [
+        [
+          {
+            "node": "Did Claude find a cause?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Did Claude find a cause?": {
+      "main": [
+        [
+          {
+            "node": "Email: Anomaly Alert Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email: human investigation needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Stockholm",
+    "saveDataSuccessExecution": "all"
+  }
+}

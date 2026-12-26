@@ -1,0 +1,5 @@
+n8n/.env
+*.key.json
+.claude/settings.local.json
+*bq-viewer*.json
+.gcp-keys/
