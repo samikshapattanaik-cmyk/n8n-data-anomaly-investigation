@@ -194,16 +194,43 @@ n8n's AI Agent node works with OpenAI, Azure OpenAI, Gemini, Mistral, or a local
 stay the same, and the text in `CLAUDE.md` becomes the agent's instructions. The safety script does not move along, because it only works in
 Claude Code. So the read-only key and the views without ids matter even more, and I would only let the agent run a few fixed queries.
 
-### Other workflows I would build this way
+### Two bigger flows I would build next
 
-These are ideas, not part of this project. Each one follows the same pattern: a check starts it, an AI does the first round with limited
-access, and a person decides.
+These are designs, not built here. If one prompt can do the job, it doesn't need n8n. These two need several systems, agents with different
+access, a person's approval and days of waiting in between.
 
-- **Tracking check:** after a website release, compare GA4 events with the tracking plan and draft a ticket for what is missing.
-- **Campaign check:** when ad spend rises but sessions don't, look for broken landing pages or broken UTM tags.
-- **Support themes:** group the week's tickets by topic and draft a summary. A local model on the company's own server can read them, so
-  customer text never leaves the company. This is one that Power Automate can't fully match, because its flows run in Microsoft's cloud.
-- **Stock and sales:** when a bestseller stops selling, check stock, price and page errors before anyone blames marketing.
+**1. Release tracking guard:** did the new website version break the GA4 tracking?
+
+```text
+Website release (webhook)
+   └─> A script makes a test purchase on the test site  <───────────────────┐
+          └─> Agent 1: do the GA4 events match the tracking plan?           │
+                ├─ yes ──> close the ticket if there is one, done           │
+                └─ no  ──> Agent 2: likely cause, from the release notes    │
+                              └─> a person approves the ticket              │
+                                     └─> n8n waits for the fix (webhook) ───┘
+                                         after 3 failed rounds: hand over to a person
+```
+
+*Why n8n:* the fix can take days. n8n remembers where it was, tests again when the fix is released and stops after three rounds. Agent 1 sees only
+test events and agent 2 only release notes, and neither can change the website.
+
+**2. Campaign budget guard:** is the campaign failing, or only the tracking?
+
+```text
+Every hour: ad spend up, but purchases down?
+   ├─ no  ──> stop
+   └─ yes ──> Agent 1: is the tracking broken? (tags, UTM links, landing page)
+              Agent 2: is the campaign weak? (audience, channel, device)
+                 └─> Agent 3: compares both answers and recommends one action
+                        └─> a person approves in Teams or Slack
+                               ├─ no  ──> save the reason, stop
+                               └─ yes ──> n8n pauses the campaign (not the AI)
+                                             └─> next day: did it help? save the result
+```
+
+*Why n8n:* pausing a good campaign because of a broken tag costs money, so two agents look at it separately before a third one compares. The
+agents can only read. Only n8n has the key that can pause a campaign, and only after a person says yes.
 
 ## Good to know
 
