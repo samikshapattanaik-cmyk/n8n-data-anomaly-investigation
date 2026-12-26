@@ -45,6 +45,50 @@ n8n owns the schedule, the check and the mailbox. Claude only investigates, alwa
 calendars, price changes, stock levels and notes from past incidents. Each one is a new step in [`CLAUDE.md`](CLAUDE.md), plus a
 read-only view if it needs new data.
 
+## What the email looks like
+
+This is the email from one of my test runs for 20 December, slightly shortened:
+
+```text
+Hi,
+
+The 08:30 check found a change in the data for 2026-12-20. Claude looked into it and found a likely cause.
+
+WHAT THE CHECK FOUND
+- Sessions: Sessions dropped more than 25% vs the last 7 days
+- Conversion rate: OK
+- Average order value: OK
+
+CLAUDE'S BRIEF
+VERDICT: Likely Late / Partial Data
+
+Sessions for 20 December look very low, but only 7 of 24 hours of data are loaded. This points to a data
+loading issue. The real size of any change can't be judged until the day is complete.
+
+WHAT BREACHED
+- sessions: 200 vs 3,170 baseline (-93.7%, threshold ±25%)
+
+WHAT WAS CHECKED
+1. Completeness: 7/24 hours loaded, 215 records, 0.06x baseline (3,509 records per day). Problem
+2. Consent mix: Not run, because the data is incomplete
+3. Segments: Not run, because the data is incomplete
+
+SUGGESTED NEXT CHECK
+Check the status of the BigQuery load for 20 December, and run this check again once all 24 hours have arrived.
+
+WHAT TO DO NOW
+Read the brief and check that you agree. If you do, decide who else needs to know. Only you have received this email.
+```
+
+<details>
+<summary><b>And if Claude can't be reached?</b> The alert still goes out, and asks for a human instead.</summary>
+
+This one is from a test where Claude was never started, so the email says that nothing has been ruled out yet.
+
+![Fallback email: sessions dropped more than 25%, Claude did not return a usable brief, an analyst needs to investigate](docs/images/email-human-investigation.png)
+
+</details>
+
 ## The metrics
 
 | Metric | How it is calculated | Alert when it moves |
@@ -119,29 +163,47 @@ DATE_SUB(CURRENT_DATE('Europe/Stockholm'), INTERVAL 1 DAY)
 - **With real data,** ids such as `user_pseudo_id` can be personal data under GDPR, and what Claude reads is sent to Anthropic. Involve your data
   protection officer first.
 
-## Using another AI or other tools
+## Why n8n?
 
-**It doesn't have to be Claude.** If a company prefers another AI, n8n's AI Agent node works with models such as OpenAI, Azure OpenAI,
-Gemini, Mistral, or a local one through Ollama. The checks, views, playbook and emails stay the same, and the text in `CLAUDE.md` becomes
-the agent's instructions. The safety script does not move along, because it only works in Claude Code. So the read-only key and
-the views without ids matter even more, and I would only let the agent run a few fixed queries.
+I have used Power Automate for alerts, and it could do much of this too. It can
+[call a Copilot Studio agent](https://learn.microsoft.com/power-automate/call-copilot-studio-agent), which can run on OpenAI or
+[Claude models](https://www.microsoft.com/en-us/microsoft-copilot/blog/copilot-studio/anthropic-joins-the-multi-model-lineup-in-microsoft-copilot-studio/),
+or reach another AI through its API. So the question is not whether it can, but what fits best:
 
-**Could Microsoft tools do this?** Yes, to a large extent:
+| | n8n | Power Automate |
+|---|---|---|
+| Where it runs | On my own computer or a company server | [Microsoft's cloud only](https://learn.microsoft.com/en-us/power-automate/frequently-asked-questions) |
+| Cost | Free to self-host for [internal use](https://github.com/n8n-io/n8n/blob/master/LICENSE.md). You pay for the server and the AI | Premium and custom connectors need a [paid licence](https://learn.microsoft.com/en-us/power-platform/admin/power-automate-licensing/types) |
+| Choice of AI | Swap the model inside the flow, or run one locally | Easiest with Copilot Studio and Azure. Others through their API |
+| Best when | You want control over the data, the model and the cost | The company already lives in Microsoft 365 and IT manages access there |
 
-- **A scheduled SQL job** can run the check and send an email. SQL Server does it with
-  [Database Mail](https://learn.microsoft.com/sql/relational-databases/system-stored-procedures/sp-send-dbmail-transact-sql). In BigQuery,
-  a scheduled query needs billing and a [Cloud Monitoring alert](https://docs.cloud.google.com/bigquery/docs/create-alert-scheduled-query).
-  Either way it tells you *that* something is off, not *why*.
-- **Power Automate** can also investigate, by
-  [calling a Copilot Studio agent](https://learn.microsoft.com/power-automate/call-copilot-studio-agent) or another AI over HTTP. That
-  usually needs premium licences.
+**What I like about it:** I can see the whole investigation in one picture, open any step to see what went in and out, and keep the flow in Git as
+one file that others can import. The flow can also wait for Claude's answer and still send an alert if it never comes.
 
-**So why n8n?** It is free to host myself, the whole flow is visible in one picture, anyone can import it, and the AI can be swapped
-without rebuilding the rest.
+**A scheduled SQL job** can also run the check and send an email, for example with
+[Database Mail](https://learn.microsoft.com/sql/relational-databases/system-stored-procedures/sp-send-dbmail-transact-sql) in SQL Server. But it only
+says *that* something is off, not *why*.
 
 **The two also work together.** In a company that already has Power Automate alerts, I would keep them and let the alert send an HTTP POST
 to an n8n webhook, which starts the same investigation. That is not built here. It needs an n8n address that Power Automate can reach
 over HTTPS, and a webhook that requires a secret.
+
+### It doesn't have to be Claude
+
+n8n's AI Agent node works with OpenAI, Azure OpenAI, Gemini, Mistral, or a local model through Ollama. The checks, views, playbook and emails
+stay the same, and the text in `CLAUDE.md` becomes the agent's instructions. The safety script does not move along, because it only works in
+Claude Code. So the read-only key and the views without ids matter even more, and I would only let the agent run a few fixed queries.
+
+### Other workflows I would build this way
+
+These are ideas, not part of this project. Each one follows the same pattern: a check starts it, an AI does the first round with limited
+access, and a person decides.
+
+- **Tracking check:** after a website release, compare GA4 events with the tracking plan and draft a ticket for what is missing.
+- **Campaign check:** when ad spend rises but sessions don't, look for broken landing pages or broken UTM tags.
+- **Support themes:** group the week's tickets by topic and draft a summary. A local model on the company's own server can read them, so
+  customer text never leaves the company. This is one that Power Automate can't fully match, because its flows run in Microsoft's cloud.
+- **Stock and sales:** when a bestseller stops selling, check stock, price and page errors before anyone blames marketing.
 
 ## Good to know
 
