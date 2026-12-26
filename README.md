@@ -212,6 +212,16 @@ Website release (webhook)
                                          after 3 failed rounds: hand over to a person
 ```
 
+**What triggers it:** the release job in GitHub calls an n8n webhook as soon as the new version is on the test site.
+
+| Step | Who does it | How |
+|---|---|---|
+| Test purchase | Script | n8n's GitHub node starts a Playwright script in GitHub Actions and waits for it to finish |
+| Compare events | n8n + agent 1 | A BigQuery node gets the test events (GA4 streaming export). An AI Agent node compares them with the tracking plan |
+| Find the likely cause | Agent 2 | A second AI Agent node reads the release notes, which the GitHub node fetched |
+| Approve the ticket | Person | "Send and wait for response" in Slack or Teams, then the Jira node creates the ticket |
+| Wait and test again | n8n | A Wait node continues when the release job reports the fix. An IF node counts the rounds |
+
 *Why n8n:* the fix can take days. n8n remembers where it was, tests again when the fix is released and stops after three rounds. Agent 1 sees only
 test events and agent 2 only release notes, and neither can change the website.
 
@@ -228,6 +238,18 @@ Every hour: ad spend up, but purchases down?
                                └─ yes ──> n8n pauses the campaign (not the AI)
                                              └─> next day: did it help? save the result
 ```
+
+**What triggers it:** a Schedule Trigger runs every hour. An IF node only continues when today's spend is well above normal and purchases are well
+below normal for that time of day.
+
+| Step | Who does it | How |
+|---|---|---|
+| Get spend and purchases | n8n | Google Ads node for the spend, BigQuery node for the purchases (GA4 streaming export) |
+| Check the tracking | Agent 1 | AI Agent node that can open the landing page and run fixed queries on UTM tags and events |
+| Check the campaign | Agent 2 | AI Agent node that gets totals by audience, channel and device |
+| Compare and recommend | Agent 3 | AI Agent node that sees only the two answers, no data |
+| Approve | Person | "Send and wait for response" in Slack or Teams |
+| Pause and follow up | n8n | HTTP Request node to the Google Ads API. A Wait node checks again after a day, and a BigQuery node saves the result |
 
 *Why n8n:* pausing a good campaign because of a broken tag costs money, so two agents look at it separately before a third one compares. The
 agents can only read. Only n8n has the key that can pause a campaign, and only after a person says yes.
