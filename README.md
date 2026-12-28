@@ -293,10 +293,10 @@ The data has three problems planted in it, plus normal days. I know the right an
 |---|---|---|---|---|
 | 2026-12-20 | Only 7 of 24 hours loaded | Late or partial data | Correct, 2 of 2 runs | Not run again |
 | 2026-12-04 | Consent-denied share jumps from 10% to 45% | Consent mix shift | Correct, 1 run | Not run again |
-| 2026-12-12 | Mobile purchases collapse | Not confirmed, human investigation needed. Now also a likely explanation | Correct, 2 of 2 runs | Correct, 1 run |
+| 2026-12-12 | Mobile purchases collapse | Not confirmed, human investigation needed. Now also a likely explanation | Correct, 2 of 2 runs | Correct, 2 of 2 runs |
 | 2026-12-19 | Nothing, a normal day | No email | Correct, 3 of 3 runs | Claude isn't started on a normal day |
 
-For 20 and 4 December, the fixed checks explain the drop and Claude stops there, so its own investigation only matters for 12 December. In that run it
+For 20 and 4 December, the fixed checks explain the drop and Claude stops there, so its own investigation only matters for 12 December. In both runs it
 found the lead that fits, tested three other explanations and left the decision to a person. I planted that lead in the notes together with misleading
 ones, so a real case will be messier.
 
@@ -352,8 +352,11 @@ So Claude can read at most 15 GB per investigation. BigQuery Sandbox has 1 TiB f
 is no brief, so the metric owner gets the "human investigation needed" email with the reason. I tested this with a stand-in for Claude, not
 in a real run yet.
 
-**The $3 is an estimate.** Claude Code calculates it from the tokens at API prices, and it can go slightly over. With a Claude subscription, I don't
-pay that amount. The run counts towards the limits of my plan instead, but it is still stopped at the same point. The cost and step limits are in the demo
+**What a run really used:** the first one I measured, for 12 December, took 12 steps and about $0.28 at API prices. That is the date where Claude has the
+most to do. So $3 is more than ten times a normal run, and I would lower it after measuring a few more.
+
+**The dollar amounts are estimates.** Claude Code calculates them from the tokens at API prices, and a run can go slightly over the limit. With a
+Claude subscription, I don't pay that amount. The run counts towards the limits of my plan instead, but it is still stopped at the same point. The cost and step limits are in the demo
 script, so a cloud routine doesn't have them. The query and data limits apply in both.
 
 **In a company with large data,** I would start with the tables. A normal view doesn't make a query cheaper, because BigQuery reads the tables
