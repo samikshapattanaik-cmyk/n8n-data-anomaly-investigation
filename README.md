@@ -57,6 +57,31 @@ n8n owns the schedule, the check and the mailbox. Claude only investigates, alwa
 calendars, price changes, stock levels and notes from past incidents. Each one is a new step in [`CLAUDE.md`](CLAUDE.md), plus a
 read-only view if it needs new data.
 
+### The nodes in n8n
+
+I used AI to create the two workflow files (JSON), so I could import them instead of adding every node by hand. This is what each node is,
+in the order it runs, and what to search for in n8n to find it:
+
+| Node in the flow | Search in n8n for | What it does |
+|---|---|---|
+| Every day 08:30 | Schedule Trigger | Starts flow 1 every morning |
+| Alert from Power Automate | Webhook | Starts flow 2. Receives the alert with the date and checks the secret |
+| Is there a valid date? | If | Flow 2 only. Continues if the alert has a real date |
+| Reply: investigation started / date is missing or wrong | Respond to Webhook | Flow 2 only. Tells the sender whether the alert was accepted |
+| Settings | Edit Fields (Set) | Keeps the project ID, Claude's address and the email addresses in one place |
+| Query metric checks | Google BigQuery | Runs the SQL that gets the check results for the date |
+| Did any metric breach? | If | Yes: ask Claude. No: no email |
+| All clear (no email) | Edit Fields (Set) | The end of a healthy run, before it is logged |
+| Start Claude investigation | HTTP Request | Sends the date and the failed checks to Claude, with a link to reply to |
+| Wait for triage brief | Wait | Pauses the flow until Claude replies, for up to 45 minutes |
+| Did Claude find a cause? | If | Chooses which of the two emails to send |
+| Email: Anomaly Alert Summary | Send Email | Sends Claude's brief when there is a likely cause |
+| Email: human investigation needed | Send Email | Asks for an analyst when the cause is unknown or Claude didn't answer |
+| Create run log if missing | Data table | Creates the log table the first time |
+| Add to run log | Data table | Adds one row for the run |
+
+There is no special Claude node. n8n calls Claude Code through a normal HTTP request, which is also why another AI could take its place.
+
 ## The run log
 
 Every run adds one row to a table inside n8n: the date, which flow started it, the check result, Claude's conclusion and which email was sent.
