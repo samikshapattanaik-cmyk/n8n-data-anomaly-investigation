@@ -204,6 +204,9 @@ Content-Type: application/json
 
 Wait until one run has finished before you start the next. Claude handles one investigation at a time.
 
+If the flow is published, it starts by itself for every alert and you don't need to press Execute. The editor doesn't show these runs live. Look
+under **Executions** instead.
+
 **Connect a real Power Automate flow (not tested here).** Add an HTTP action after the alert, with the method, headers and body shown above. This HTTP
 action may need a paid licence. n8n also needs a public HTTPS address: with the Cloudflare Tunnel from step 2, add a second public hostname with the path
 `webhook/kpi-alert`. Then publish the flow in n8n and leave the 08:30 flow off. Keep the secret in a secured input in Power Automate, so it

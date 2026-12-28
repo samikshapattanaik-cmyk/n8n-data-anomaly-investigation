@@ -190,9 +190,9 @@ The data has three problems planted in it, plus normal days. I know the right an
 | 2026-12-20 | Only 7 of 24 hours loaded | Late or partial data | Correct, 2 of 2 runs |
 | 2026-12-04 | Consent-denied share jumps from 10% to 45% | Consent mix shift | Correct, 1 run |
 | 2026-12-12 | Mobile purchases collapse | Cause unknown, human investigation needed | Correct, 1 run |
-| 2026-12-19 | Nothing, a normal day | No email | Correct, 1 run |
+| 2026-12-19 | Nothing, a normal day | No email | Correct, 3 of 3 runs |
 
-One or two runs per date show that it works, not how reliable it is. An AI can answer differently from one run to the next, so before using it in a
+A few runs show that it works, not how reliable it is. An AI can answer differently from one run to the next, so before using it in a
 company I would repeat each case many times.
 
 The demo handles one investigation at a time. If a second alert comes in while Claude is still busy, it isn't lost: the metric owner gets the
