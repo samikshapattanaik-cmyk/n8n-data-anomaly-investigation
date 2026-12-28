@@ -31,7 +31,7 @@ Claude's real work starts where they stop: it thinks of possible explanations, t
 | Analyst | Builds the views, decides the fixed checks and limits, and judges whether the answer makes sense |
 | Claude | Runs the fixed checks, then investigates on its own when they don't explain the drop |
 
-**What Claude does that a fixed query can't:** it reads the release log, the campaign calendar and past incidents, comes up with explanations, writes a
+**What Claude does that a fixed query can't:** it reads notes about releases, campaigns and past incidents, comes up with explanations, writes a
 query to test each one and lets the result decide what to look at next. In a larger company, with many metrics, markets and possible causes, nobody can
 write all those combinations as rules in advance.
 
@@ -69,14 +69,15 @@ n8n owns the start, the check and the mailbox. Claude only investigates, in two 
 
 **Then Claude's own investigation,** if the fixed checks don't explain it:
 
-4. **What could have caused this?** Claude reads the [business notes](context/business_notes.md) and writes down two to four possible explanations.
+4. **What could have caused this?** Claude reads the [business notes](context/business_notes.md), a simple log with a date and a note, and writes down two to four possible
+   explanations.
 5. **Does the data agree?** It writes its own read-only queries to test each one, at most six, and tries to prove its favourite wrong.
 6. **What is shown, and what is only likely?** The brief keeps these apart and gives one thing for a person to check. If nothing fits, it says so.
 
 A campaign on the same day as a drop is a lead, not a cause. So the notes also contain things that look suspicious but have nothing to do with it.
 
-**This is still a small example.** In a company, the notes would come from the real release tool and campaign calendar, and the analyst would add more
-fixed checks to [`CLAUDE.md`](CLAUDE.md), such as bot traffic, price changes and stock levels.
+**This is still a small example.** In a company, the notes would be the log the team already keeps, or come from the release tool and campaign calendar.
+The analyst would add more fixed checks to [`CLAUDE.md`](CLAUDE.md), such as bot traffic, price changes and stock levels.
 
 ## Version 1: every morning at 08:30
 
@@ -415,7 +416,7 @@ Claude has two roles here. It investigates the alerts, as described above, and i
 | [`sql/`](sql) | Datasets, the two views and the query n8n runs |
 | [`data/synthetic/`](data/synthetic) | 28 days of synthetic data and the planted scenarios |
 | [`CLAUDE.md`](CLAUDE.md) | Metric definitions and the investigation playbook |
-| [`context/`](context) | Synthetic business notes: releases, campaigns, operations and past incidents |
+| [`context/`](context) | Synthetic business notes, one date and note per row |
 | [`.claude/`](.claude), [`.mcp.json`](.mcp.json) | The safety script, settings and read-only BigQuery connection |
 | [`n8n/`](n8n) | Both versions to import, and the Docker file |
 | [`demo/`](demo) | Runs everything on one computer, and sends test alerts |
