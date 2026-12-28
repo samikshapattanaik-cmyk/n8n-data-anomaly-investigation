@@ -3,14 +3,11 @@
 Conversion rate is down 40% this morning. Is the business in trouble, or is the data just late? Until someone knows, nobody should act on
 that number. This project does the first checks automatically, so the person who owns the metric starts with facts instead of panic.
 
-Every morning, n8n checks three e-commerce metrics in BigQuery. If one of them is far off its 7-day baseline, Claude Code
-investigates with read-only queries and writes a short brief. The brief is emailed to one person, who decides what happens next.
-On a normal day, nobody gets an email. The same investigation can also start from an alert that Power Automate sends.
+n8n checks three e-commerce metrics in BigQuery. If one of them is far off its 7-day baseline, Claude Code investigates with read-only
+queries and writes a short brief. The brief is emailed to one person, who decides what happens next. On a normal day, nobody gets an email.
 
-![The n8n flow after a run: the check found an anomaly, Claude investigated it and the alert email was sent](docs/images/n8n-flow.png)
-
-*A test run where a metric was off. Claude found a likely cause, so the Anomaly Alert Summary was sent.
-The picture is from before I added the run log.*
+I built it in two versions. **Version 1** runs on a schedule every morning. **Version 2** starts when an alert comes in from another tool, such as
+Power Automate, and keeps a log of every run.
 
 **Built with** n8n (Docker), BigQuery Sandbox, SQL and Claude Code. All data is synthetic.
 
@@ -25,32 +22,18 @@ numbers and what has been ruled out, so I can give stakeholders an answer sooner
 
 ## How it works
 
+Both versions do the same investigation. Only the start is different:
+
 ```text
-Flow 1: every day at 08:30 ──────────┐
-Flow 2: alert from Power Automate ───┴─> BigQuery: is any metric off?
-                                           ├─ no  ──> no email
-                                           └─ yes ──> Claude investigates (read-only)
-                                                        ├─ cause found   ──> email: Anomaly Alert Summary
-                                                        └─ cause unknown ──> email: human investigation needed
-                                                                             (both go to the metric owner only)
-Every run, healthy or not ──> one row in the run log
+Start ──> BigQuery: is any metric off?
+            ├─ no  ──> no email
+            └─ yes ──> Claude investigates (read-only)
+                         ├─ cause found   ──> email: Anomaly Alert Summary
+                         └─ cause unknown ──> email: human investigation needed
+                                              (both go to the metric owner only)
 ```
 
-**Two flows, one investigation.** They only differ in what starts them, and only one should be switched on, so the same problem isn't
-investigated twice:
-
-- **08:30 schedule:** n8n does the first check itself.
-- **Power Automate alert:** for a company that already has alerts there. Power Automate sends an HTTP POST with the date and a secret. n8n
-  checks the date in BigQuery again, so Claude only starts if the problem is real.
-
-Power Automate itself is not connected here. A small script, [`demo/send-test-alert.js`](demo/send-test-alert.js), sends the same kind of request instead.
-
-![Flow 2 after a run: the alert arrived, Claude investigated, the human investigation email was sent and the run was logged](docs/images/n8n-flow-power-automate.png)
-
-*Flow 2 in a test run for 12 December. Claude ruled out late data and a consent shift, and saw that the drop was on mobile. It could not tell why,
-so the email asked for a human investigation.*
-
-n8n owns the schedule, the check and the mailbox. Claude only investigates, always in the same order:
+n8n owns the start, the check and the mailbox. Claude only investigates, always in the same order:
 
 1. **Is the data complete?** If the day hasn't fully loaded, stop there.
 2. **Did the consent mix change?** More visitors saying no to cookies can look like a drop in traffic.
@@ -62,17 +45,63 @@ n8n owns the schedule, the check and the mailbox. Claude only investigates, alwa
 calendars, price changes, stock levels and notes from past incidents. Each one is a new step in [`CLAUDE.md`](CLAUDE.md), plus a
 read-only view if it needs new data.
 
-### The nodes in n8n
+## Version 1: every morning at 08:30
 
-I used AI to create the two workflow files (JSON), so I could import them instead of adding every node by hand. This is what each node is,
-in the order it runs, and what to search for in n8n to find it:
+I started with the simplest version. n8n starts by itself at 08:30, checks the data and asks Claude only if something is off.
+
+![Version 1 after a run: the 08:30 check found an anomaly, Claude investigated it and the alert email was sent](docs/images/n8n-flow.png)
+
+*Version 1 in a test run. Claude found a likely cause, so the Anomaly Alert Summary was sent.*
+
+It worked, but two things were missing. A company that already has alerts, like the ones I built in Power Automate, doesn't need a second
+check on a schedule. It needs the alert itself to start the investigation. And I had no record of whether Claude had been right.
+
+## Version 2: started by an alert, with a run log
+
+**What is a webhook?** It is a web address that waits for a message. When another tool sends a message to it, the flow starts right away. So
+nothing has to run on a schedule.
+
+**How n8n would receive an alert from Power Automate:**
+
+1. In n8n, the flow starts with a **Webhook** node. It has its own address and only accepts messages that carry the right secret.
+2. In Power Automate, an **HTTP** action comes after the alert. It sends a POST to that address with the secret and the date to check:
+   `{ "check_date": "2026-12-12" }`
+3. n8n checks that date in BigQuery again, so Claude only starts if the problem is real.
+
+Power Automate is not connected in this demo, because it can't reach n8n on my own computer. That needs a public HTTPS address, and
+the HTTP action may need a paid licence. Instead, a small script, [`demo/send-test-alert.js`](demo/send-test-alert.js), sends the same kind of message. The details
+are in the [setup guide](docs/n8n-setup.md#6-the-power-automate-flow).
+
+![Version 2 after a run: the alert arrived, Claude investigated, the human investigation email was sent and the run was logged](docs/images/n8n-flow-power-automate.png)
+
+*Version 2 in a test run for 12 December. Claude ruled out late data and a consent shift, and saw that the drop was on mobile. It could not tell
+why, so the email asked for a human investigation.*
+
+Only one version should be switched on, so the same problem isn't investigated twice.
+
+### The run log
+
+Every run adds one row to a table inside n8n: the date, what started it, the check result, Claude's conclusion and which email was sent.
+The metric owner then fills in **person_agreed** with Yes or No. After a few weeks that shows how often Claude was right, and which checks give
+false alarms. Healthy days are logged too, so a quiet morning can be told apart from a broken flow.
+
+![The run log in n8n: seven test runs with the check result, Claude's conclusion, the email sent and whether I agreed](docs/images/run-log.png)
+
+*The log after my tests. In run n8n-20, Claude was still busy with run n8n-19, so there was no conclusion to agree with.*
+
+n8n writes the log, not Claude. Claude's access to BigQuery stays read-only. Later I added the same log to version 1,
+so its file here has two more nodes than the picture above.
+
+### The nodes in version 2
+
+I used AI to create the workflow files (JSON), so I could import them instead of adding every node by hand. This is what each node is, in the
+order it runs, and what to search for in n8n to find it:
 
 | Node in the flow | Search in n8n for | What it does |
 |---|---|---|
-| Every day 08:30 | Schedule Trigger | Starts flow 1 every morning |
-| Alert from Power Automate | Webhook | Starts flow 2. Receives the alert with the date and checks the secret |
-| Is there a valid date? | If | Flow 2 only. Continues if the alert has a real date |
-| Reply: investigation started / date is missing or wrong | Respond to Webhook | Flow 2 only. Tells the sender whether the alert was accepted |
+| Alert from Power Automate | Webhook | Starts the flow. Receives the date and checks the secret |
+| Is there a valid date? | If | Continues only if the alert has a real date |
+| Reply: investigation started / date is missing or wrong | Respond to Webhook | Tells the sender whether the alert was accepted |
 | Settings | Edit Fields (Set) | Keeps the project ID, Claude's address and the email addresses in one place |
 | Query metric checks | Google BigQuery | Runs the SQL that gets the check results for the date |
 | Did any metric breach? | If | Yes: ask Claude. No: no email |
@@ -85,24 +114,14 @@ in the order it runs, and what to search for in n8n to find it:
 | Create run log if missing | Data table | Creates the log table the first time |
 | Add to run log | Data table | Adds one row for the run |
 
+Version 1 has the same nodes from **Settings** onwards. It starts with a **Schedule Trigger** instead of the first three rows.
+
 There is no special Claude node. n8n calls Claude Code through a normal HTTP request, which is also why another AI could take its place.
-
-## The run log
-
-Every run adds one row to a table inside n8n: the date, which flow started it, the check result, Claude's conclusion and which email was sent.
-The metric owner then fills in **person_agreed** with Yes or No. After a few weeks that shows how often Claude was right, and which checks give false
-alarms. Healthy days are logged too, so a quiet morning can be told apart from a broken flow.
-
-n8n writes the log, not Claude. Claude's access to BigQuery stays read-only.
-
-![The run log in n8n: seven test runs with the check result, Claude's conclusion, the email sent and whether I agreed](docs/images/run-log.png)
-
-*The log after my tests. In run n8n-20, Claude was still busy with run n8n-19, so there was no conclusion to agree with. My first run for
-20 December was before I added the log.*
 
 ## What the email looks like
 
-This is the email from one of my test runs for 20 December, slightly shortened:
+This is the email from a version 1 test run for 20 December, slightly shortened. In version 2 it starts with "Power Automate
+sent an alert" instead:
 
 ```text
 Hi,
@@ -186,13 +205,13 @@ per event, and would have to be flattened first. The differences are in [SCENARI
 checks change, and that takes someone who knows the data and the business: what one row means, what can be added up, what a normal day
 looks like, and which harmless explanations to rule out first.
 
-## Try it
+## Try it, and my test results
 
 The data has three problems planted in it, plus normal days. I know the right answer for each date, so I can test whether Claude finds it:
 
 | Date | What I planted | Expected result | My tests |
 |---|---|---|---|
-| 2026-12-20 | Only 7 of 24 hours loaded | Late or partial data | Correct, 2 of 2 runs |
+| 2026-12-20 | Only 7 of 24 hours loaded | Late or partial data | Correct, 2 of 2 runs (one per version) |
 | 2026-12-04 | Consent-denied share jumps from 10% to 45% | Consent mix shift | Correct, 1 run |
 | 2026-12-12 | Mobile purchases collapse | Cause unknown, human investigation needed | Correct, 1 run |
 | 2026-12-19 | Nothing, a normal day | No email | Correct, 3 of 3 runs |
@@ -205,11 +224,12 @@ The demo handles one investigation at a time. If a second alert comes in while C
 
 1. Set up BigQuery and Claude with [docs/setup.md](docs/setup.md), and n8n and the email with [docs/n8n-setup.md](docs/n8n-setup.md).
 2. Start the local demo from Git Bash, in the project folder: `node demo/local-demo.js`
-3. Open the Power Automate flow in n8n and press **Execute**. In a second Git Bash window, send a test alert:
-   `node demo/send-test-alert.js 2026-12-12`
-4. The email arrives a few minutes later, and the run is in the log. For the 08:30 flow, set the date in its query and press **Execute**.
+3. Start a run:
+   - **Version 2:** press **Execute** in n8n. Then send a test alert from a second Git Bash window: `node demo/send-test-alert.js 2026-12-12`
+   - **Version 1:** set the date in the query and press **Execute** in n8n.
+4. The email arrives a few minutes later, and the run is in the log.
 
-The demo runs on one computer. For daily runs, the same flow can call a Claude Code routine in the cloud. With live data, the date in the
+The demo runs on one computer. For daily runs, version 1 can call a Claude Code routine in the cloud. With live data, the date in the
 query should always be yesterday:
 
 ```sql
@@ -247,8 +267,7 @@ one file that others can import. The flow can also wait for Claude's answer and 
 [Database Mail](https://learn.microsoft.com/sql/relational-databases/system-stored-procedures/sp-send-dbmail-transact-sql) in SQL Server. But it only
 says *that* something is off, not *why*.
 
-**The two also work together.** In a company that already has Power Automate alerts, I would keep them and let them start flow 2. For a real
-connection, n8n needs an address that Power Automate can reach over HTTPS, and the HTTP action in Power Automate may need a paid licence.
+**The two also work together.** In a company that already has Power Automate alerts, I would keep them and let them start version 2.
 
 ### It doesn't have to be Claude
 
@@ -258,36 +277,46 @@ Claude Code. So the read-only key and the views without ids matter even more, an
 
 ### What else could be possible with this setup
 
-These two flows are only ideas and have not been built or tested. If one prompt can do the job, it doesn't need n8n. These would need
-several systems, agents with different access, a person's approval and days of waiting in between.
+These are two ideas. I have not built or tested them. If one prompt can do the job, it doesn't need n8n. These would need several
+systems, agents with different access, a person's approval and days of waiting in between.
 
-**Idea 1, release tracking guard:** did the new website version break the GA4 tracking?
+**Idea 1, release tracking guard.** A new website version renames the `purchase` event. The shop still sells, but GA4 shows no purchases, and
+someone may only notice days later in a report. This flow could catch it on the test site, before customers see the new version.
 
 ```text
-Website release (webhook)
-   └─> A script makes a test purchase on the test site  <───────────────────┐
-          └─> Agent 1: do the GA4 events match the tracking plan?           │
-                ├─ yes ──> close the ticket if there is one, done           │
-                └─ no  ──> Agent 2: likely cause, from the release notes    │
-                              └─> a person approves the ticket              │
-                                     └─> n8n waits for the fix (webhook) ───┘
-                                         after 3 failed rounds: hand over to a person
+New version on the test site (webhook)
+   └─> A script makes a test purchase  <──────────────────────────────────────┐
+          └─> Agent 1: do the GA4 events match the tracking plan?             │
+                ├─ yes ──> Jira: close the ticket if there is one, done       │
+                └─ no  ──> Agent 2: likely cause, from the release notes      │
+                              └─> a person approves                           │
+                                     └─> Jira: create the ticket, or add a    │
+                                         comment if it is already open        │
+                                            └─> n8n waits for the fix ────────┘
+                                                after 3 failed rounds: hand over to a person
 ```
 
-**What would trigger it:** the release job in GitHub could call an n8n webhook as soon as the new version is on the test site.
+<details>
+<summary><b>What starts it, and how each step could be done in n8n</b></summary>
 
-| Step | Who could do it | How |
+| Step | Who could do it | How in n8n |
 |---|---|---|
-| Test purchase | Script | n8n's GitHub node starts a Playwright script in GitHub Actions and waits for it to finish |
-| Compare events | n8n + agent 1 | A BigQuery node gets the test events (GA4 streaming export). An AI Agent node compares them with the tracking plan |
-| Find the likely cause | Agent 2 | A second AI Agent node reads the release notes, which the GitHub node fetched |
-| Approve the ticket | Person | "Send and wait for response" in Slack or Teams, then the Jira node creates the ticket |
-| Wait and test again | n8n | A Wait node continues when the release job reports the fix. An IF node counts the rounds |
+| Start | Release job | GitHub Actions calls a **Webhook** node when the new version is on the test site |
+| Test purchase | Script | The **GitHub** node starts a Playwright script and waits for it to finish |
+| Compare events | Agent 1 | **Google BigQuery** gets the test events (GA4 streaming export). An **AI Agent** node compares them with the tracking plan |
+| Find the likely cause | Agent 2 | A second **AI Agent** node reads the release notes and drafts the ticket |
+| Approve | Person | **Slack** or **Microsoft Teams**, "Send and wait for response" |
+| Create the ticket | n8n | **Jira Software**, "Create an issue": what broke, the expected and actual event, and the likely cause. In later rounds, "Add a comment" |
+| Wait for the fix | n8n | A **Wait** node continues when a Jira automation reports that the ticket is ready to test |
+| Close the ticket | n8n | **Jira Software**, "Update an issue", sets the status to Done, but only after the test has passed |
 
-*Why n8n:* the fix can take days. n8n can remember where it was, test again when the fix is released and stop after three rounds. Agent 1 would
-see only test events and agent 2 only release notes, and neither could change the website.
+</details>
 
-**Idea 2, campaign budget guard:** is the campaign failing, or only the tracking?
+*Why n8n:* the fix can take days, and n8n can remember where it was. The ticket would be closed by a passed test, not because someone says it is
+fixed. Agent 1 would see only test events, agent 2 only release notes, and only n8n could write to Jira.
+
+**Idea 2, campaign budget guard.** Ad spend is up and purchases are down. Pausing the campaign saves money if the campaign is weak, but costs sales
+if only the tracking is broken. This flow could find out which one it is before anyone acts.
 
 ```text
 Every hour: ad spend up, but purchases down?
@@ -295,26 +324,31 @@ Every hour: ad spend up, but purchases down?
    └─ yes ──> Agent 1: is the tracking broken? (tags, UTM links, landing page)
               Agent 2: is the campaign weak? (audience, channel, device)
                  └─> Agent 3: compares both answers and recommends one action
-                        └─> a person approves in Teams or Slack
-                               ├─ no  ──> save the reason, stop
-                               └─ yes ──> n8n pauses the campaign (not the AI)
-                                             └─> next day: did it help? save the result
+                        └─> a person approves in Slack or Teams
+                               ├─ tracking is broken ──> Jira: create a ticket, keep the campaign running
+                               ├─ campaign is weak   ──> n8n pauses the campaign (not the AI)
+                               │                            └─> next day: did it help? save the result
+                               └─ not approved       ──> save the reason, stop
 ```
 
-**What would trigger it:** a Schedule Trigger every hour. An IF node would only continue when today's spend is well above normal and purchases are well
-below normal for that time of day.
+<details>
+<summary><b>What starts it, and how each step could be done in n8n</b></summary>
 
-| Step | Who could do it | How |
+| Step | Who could do it | How in n8n |
 |---|---|---|
-| Get spend and purchases | n8n | Google Ads node for the spend, BigQuery node for the purchases (GA4 streaming export) |
-| Check the tracking | Agent 1 | AI Agent node that can open the landing page and run fixed queries on UTM tags and events |
-| Check the campaign | Agent 2 | AI Agent node that gets totals by audience, channel and device |
-| Compare and recommend | Agent 3 | AI Agent node that sees only the two answers, no data |
-| Approve | Person | "Send and wait for response" in Slack or Teams |
-| Pause and follow up | n8n | HTTP Request node to the Google Ads API. A Wait node checks again after a day, and a BigQuery node saves the result |
+| Start | n8n | A **Schedule Trigger** every hour |
+| Get spend and purchases | n8n | **Google Ads** for the spend, **Google BigQuery** for the purchases (GA4 streaming export). An **If** node compares them with a normal day at that hour |
+| Check the tracking | Agent 1 | An **AI Agent** node that can open the landing page and run fixed queries on UTM tags and events |
+| Check the campaign | Agent 2 | An **AI Agent** node that gets totals by audience, channel and device |
+| Compare and recommend | Agent 3 | An **AI Agent** node that sees only the two answers, no data |
+| Approve | Person | **Slack** or **Microsoft Teams**, "Send and wait for response" |
+| Tracking is broken | n8n | **Jira Software**, "Create an issue", with the broken tag or link |
+| Campaign is weak | n8n | **HTTP Request** to the Google Ads API pauses it. A **Wait** node checks again after a day |
 
-*Why n8n:* pausing a good campaign because of a broken tag costs money, so two agents would look at it separately before a third one compares.
-The agents could only read. Only n8n would have the key that can pause a campaign, and use it only after a person says yes.
+</details>
+
+*Why n8n:* two agents would look at the problem separately, so one wrong guess is easier to spot. The agents could only read. Only n8n would have the
+key that can pause a campaign, and use it only after a person says yes.
 
 ## Good to know
 
@@ -322,18 +356,18 @@ The agents could only read. Only n8n would have the key that can pause a campaig
 - **403 errors** are usually about the project or missing Viewer access. See
   [Permissions and 403 errors](docs/setup.md#permissions-and-403-errors).
 - **An anomaly stays in the baseline** for the next 7 days. With real data, I would leave flagged days out.
-- **The shared steps exist in both flows,** so a change has to be made twice. In a company I would move them to one sub-workflow.
+- **The shared steps exist in both versions,** so a change has to be made twice. In a company I would move them to one sub-workflow.
 - **Fixed limits ignore weekdays and holidays.** Comparing with the same weekday would be my next step.
 
 ## What's in the repository
 
 | | |
 |---|---|
-| [`sql/`](sql) | Datasets, the two views and the 08:30 query |
+| [`sql/`](sql) | Datasets, the two views and the query n8n runs |
 | [`data/synthetic/`](data/synthetic) | 28 days of synthetic data and the planted scenarios |
 | [`CLAUDE.md`](CLAUDE.md) | Metric definitions and the investigation playbook |
 | [`.claude/`](.claude), [`.mcp.json`](.mcp.json) | The safety script, settings and read-only BigQuery connection |
-| [`n8n/`](n8n) | The two flows to import and the Docker file |
+| [`n8n/`](n8n) | Both versions to import, and the Docker file |
 | [`demo/`](demo) | Runs everything on one computer, and sends test alerts |
 | [`reports/`](reports) | The two email templates |
 | [`docs/`](docs) | Setup guides |

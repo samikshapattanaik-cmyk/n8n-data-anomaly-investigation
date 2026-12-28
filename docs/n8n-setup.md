@@ -1,11 +1,10 @@
 # n8n setup
 
-There are two flows. They do the same thing and only differ in what starts them:
+There are two versions of the flow. They do the same investigation and only start differently:
 
-| Flow | File | Starts when |
-|---|---|---|
-| 0830 Anomaly Gate | `n8n/workflow_0830_anomaly_gate.json` | It is 08:30 |
-| Power Automate Alert | `n8n/workflow_power_automate_alert.json` | An HTTP POST with a date arrives. See [step 6](#6-the-power-automate-flow) |
+- **Version 1, "0830 Anomaly Gate"** (`n8n/workflow_0830_anomaly_gate.json`) starts every morning at 08:30.
+- **Version 2, "Power Automate Alert"** (`n8n/workflow_power_automate_alert.json`) starts when an alert with a date arrives. See
+  [step 6](#6-the-power-automate-flow).
 
 Switch on only one of them, otherwise the same problem is investigated twice. n8n owns the trigger, the check and the mailbox. Claude only
 investigates.
