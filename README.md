@@ -37,14 +37,15 @@ fixed checks stop:
 | Who | What they do here |
 |---|---|
 | SQL view | Calculates the metrics, compares the day with the 7 days before and marks it when a limit is passed. This finds the drop, without AI |
-| Analyst | Builds the views, decides the fixed checks and limits, and judges whether the answer makes sense |
+| Analyst | **Before:** builds the semantic layer (the views and metric definitions) and decides the fixed checks and limits. **After:** checks Claude's answer, explains it to stakeholders and gets the issue resolved |
 | Claude | Runs the fixed checks. If they don't explain the drop, it reads notes about releases, campaigns and past incidents, comes up with explanations and tests each one with its own query |
 
 In a larger company, with many metrics, markets and possible causes, nobody can write all those combinations as rules in advance.
 
-**The analyst still matters most.** The reporting layer has to match how the business really works: what counts as a session, a purchase or a normal
-day. If that is wrong, the AI will explain a wrong number very convincingly. Claude can also be wrong about the cause, so it has to call an
-explanation "likely, not confirmed", and a person checks it.
+**The analyst is needed at both ends.** Before, the semantic layer has to match how the business really works: what counts as a session, a purchase or
+a normal day. If that is wrong, the AI will explain a wrong number very convincingly. After, Claude can still be wrong about the cause, so it only calls
+an explanation "likely, not confirmed". The analyst reads the answer, does the final checks and agrees or not. Then comes the part Claude doesn't do:
+explaining it to stakeholders in plain language, answering their questions and getting the issue resolved.
 
 **What if the analyst missed a scenario?** Claude can test explanations outside the fixed checks and suggest a new check. The analyst
 decides if it is added. One gap remains: if no limit is passed, Claude never starts, so a problem that no rule covers is still missed.
