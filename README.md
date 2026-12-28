@@ -5,11 +5,12 @@ that number. This project does the first checks automatically, so the person who
 
 Every morning, n8n checks three e-commerce metrics in BigQuery. If one of them is far off its 7-day baseline, Claude Code
 investigates with read-only queries and writes a short brief. The brief is emailed to one person, who decides what happens next.
-On a normal day, nobody gets an email.
+On a normal day, nobody gets an email. The same investigation can also start from an alert that Power Automate sends.
 
 ![The n8n flow after a run: the check found an anomaly, Claude investigated it and the alert email was sent](docs/images/n8n-flow.png)
 
-*A test run where a metric was off. Claude found a likely cause, so the Anomaly Alert Summary was sent.*
+*A test run where a metric was off. Claude found a likely cause, so the Anomaly Alert Summary was sent.
+The picture is from before I added the run log.*
 
 **Built with** n8n (Docker), BigQuery Sandbox, SQL and Claude Code. All data is synthetic.
 
@@ -25,13 +26,24 @@ numbers and what has been ruled out, so I can give stakeholders an answer sooner
 ## How it works
 
 ```text
-n8n, 08:30 ──> BigQuery: is any metric off?
-                 ├─ no  ──> no email
-                 └─ yes ──> Claude investigates (read-only)
-                              ├─ cause found   ──> email: Anomaly Alert Summary
-                              └─ cause unknown ──> email: human investigation needed
-                                                   (both go to the metric owner only)
+Flow 1: every day at 08:30 ──────────┐
+Flow 2: alert from Power Automate ───┴─> BigQuery: is any metric off?
+                                           ├─ no  ──> no email
+                                           └─ yes ──> Claude investigates (read-only)
+                                                        ├─ cause found   ──> email: Anomaly Alert Summary
+                                                        └─ cause unknown ──> email: human investigation needed
+                                                                             (both go to the metric owner only)
+Every run, healthy or not ──> one row in the run log
 ```
+
+**Two flows, one investigation.** They only differ in what starts them, and only one should be switched on, so the same problem isn't
+investigated twice:
+
+- **08:30 schedule:** n8n does the first check itself.
+- **Power Automate alert:** for a company that already has alerts there. Power Automate sends an HTTP POST with the date and a secret. n8n
+  checks the date in BigQuery again, so Claude only starts if the problem is real.
+
+Power Automate itself is not connected here. A small script, [`demo/send-test-alert.js`](demo/send-test-alert.js), sends the same kind of request instead.
 
 n8n owns the schedule, the check and the mailbox. Claude only investigates, always in the same order:
 
@@ -44,6 +56,14 @@ n8n owns the schedule, the check and the mailbox. Claude only investigates, alwa
 **The checks here are limited on purpose.** In a company I would give the AI more to work with: bot traffic, tracking releases, campaign
 calendars, price changes, stock levels and notes from past incidents. Each one is a new step in [`CLAUDE.md`](CLAUDE.md), plus a
 read-only view if it needs new data.
+
+## The run log
+
+Every run adds one row to a table inside n8n: the date, which flow started it, the check result, Claude's conclusion and which email was sent.
+The metric owner then fills in **person_agreed** with Yes or No. After a few weeks that shows how often Claude was right, and which checks give false
+alarms. Healthy days are logged too, so a quiet morning can be told apart from a broken flow.
+
+n8n writes the log, not Claude. Claude's access to BigQuery stays read-only.
 
 ## What the email looks like
 
@@ -133,18 +153,21 @@ looks like, and which harmless explanations to rule out first.
 
 ## Try it
 
-The data has three problems planted in it, plus normal days:
+The data has three problems planted in it, plus normal days. I know the right answer for each date, so I can test whether Claude finds it.
+An AI can answer differently from one run to the next, so each date should be run three times:
 
-| Date | What I planted | What Claude should conclude |
-|---|---|---|
-| 2026-12-20 | Only 7 of 24 hours loaded | Late or partial data |
-| 2026-12-04 | Consent-denied share jumps from 10% to 45% | Consent mix shift |
-| 2026-12-12 | Mobile purchases collapse | Cause unknown, human investigation needed |
-| 2026-12-19 | Nothing, a normal day | No email |
+| Date | What I planted | Expected result | Correct so far |
+|---|---|---|---|
+| 2026-12-20 | Only 7 of 24 hours loaded | Late or partial data | 1 of 1 |
+| 2026-12-04 | Consent-denied share jumps from 10% to 45% | Consent mix shift | Not run yet |
+| 2026-12-12 | Mobile purchases collapse | Cause unknown, human investigation needed | Not run yet |
+| 2026-12-19 | Nothing, a normal day | No email | Not run yet |
 
 1. Set up BigQuery and Claude with [docs/setup.md](docs/setup.md), and n8n and the email with [docs/n8n-setup.md](docs/n8n-setup.md).
 2. Start the local demo from Git Bash, in the project folder: `node demo/local-demo.js`
-3. Pick a date in the n8n query and press **Execute**. The email arrives a few minutes later.
+3. Open the Power Automate flow in n8n and press **Execute**. In a second Git Bash window, send a test alert:
+   `node demo/send-test-alert.js 2026-12-12`
+4. The email arrives a few minutes later, and the run is in the log. For the 08:30 flow, set the date in its query and press **Execute**.
 
 The demo runs on one computer. For daily runs, the same flow can call a Claude Code routine in the cloud. With live data, the date in the
 query should always be yesterday:
@@ -184,9 +207,8 @@ one file that others can import. The flow can also wait for Claude's answer and 
 [Database Mail](https://learn.microsoft.com/sql/relational-databases/system-stored-procedures/sp-send-dbmail-transact-sql) in SQL Server. But it only
 says *that* something is off, not *why*.
 
-**The two also work together.** In a company that already has Power Automate alerts, I would keep them and let the alert send an HTTP POST
-to an n8n webhook, which starts the same investigation. That is not built here. It needs an n8n address that Power Automate can reach
-over HTTPS, and a webhook that requires a secret.
+**The two also work together.** In a company that already has Power Automate alerts, I would keep them and let them start flow 2. For a real
+connection, n8n needs an address that Power Automate can reach over HTTPS, and the HTTP action in Power Automate may need a paid licence.
 
 ### It doesn't have to be Claude
 
@@ -260,6 +282,7 @@ The agents could only read. Only n8n would have the key that can pause a campaig
 - **403 errors** are usually about the project or missing Viewer access. See
   [Permissions and 403 errors](docs/setup.md#permissions-and-403-errors).
 - **An anomaly stays in the baseline** for the next 7 days. With real data, I would leave flagged days out.
+- **The shared steps exist in both flows,** so a change has to be made twice. In a company I would move them to one sub-workflow.
 - **Fixed limits ignore weekdays and holidays.** Comparing with the same weekday would be my next step.
 
 ## What's in the repository
@@ -270,7 +293,7 @@ The agents could only read. Only n8n would have the key that can pause a campaig
 | [`data/synthetic/`](data/synthetic) | 28 days of synthetic data and the planted scenarios |
 | [`CLAUDE.md`](CLAUDE.md) | Metric definitions and the investigation playbook |
 | [`.claude/`](.claude), [`.mcp.json`](.mcp.json) | The safety script, settings and read-only BigQuery connection |
-| [`n8n/`](n8n) | The flow to import and the Docker file |
-| [`demo/`](demo) | Runs the whole flow on one computer |
+| [`n8n/`](n8n) | The two flows to import and the Docker file |
+| [`demo/`](demo) | Runs everything on one computer, and sends test alerts |
 | [`reports/`](reports) | The two email templates |
 | [`docs/`](docs) | Setup guides |

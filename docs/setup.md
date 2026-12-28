@@ -117,7 +117,7 @@ With live data it should always be yesterday, the last full day:
 SELECT DATE_SUB(CURRENT_DATE('Europe/Stockholm'), INTERVAL 1 DAY) AS check_date
 ```
 
-Change it in `run_config` in two places: `sql/02_n8n_0830_gate.sql` and the **Query metric checks** node in n8n. The time zone
+Change it in `run_config` in two places: `sql/02_n8n_0830_gate.sql` and the **Query metric checks** node of the 08:30 flow. The time zone
 matters, because without it BigQuery uses UTC. Don't make this change with the demo data. It has no rows for yesterday, so
 every run would report missing data.
 

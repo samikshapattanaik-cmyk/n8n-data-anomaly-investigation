@@ -1,6 +1,7 @@
 -- 02_n8n_0830_gate.sql
 -- This is the query n8n runs at 08:30 (Stockholm time). It gets the check result for one date.
--- If I change it here, I also need to paste it into the BigQuery node in n8n.
+-- The Power Automate flow uses the same query, but gets the date from the alert.
+-- If I change it here, I also need to paste it into the BigQuery node in both flows.
 --
 -- It always returns one row. If the date has no data, the LEFT JOIN finds nothing and the status is NO_DATA.
 -- n8n starts the Claude investigation when the status is ANOMALY or NO_DATA. Anything else means no email.

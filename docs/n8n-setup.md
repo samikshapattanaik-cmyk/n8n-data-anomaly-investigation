@@ -1,9 +1,17 @@
 # n8n setup
 
-One flow does everything. n8n owns the trigger, the gate and the mailbox. Claude only investigates.
+There are two flows. They do the same thing and only differ in what starts them:
+
+| Flow | File | Starts when |
+|---|---|---|
+| 0830 Anomaly Gate | `n8n/workflow_0830_anomaly_gate.json` | It is 08:30 |
+| Power Automate Alert | `n8n/workflow_power_automate_alert.json` | An HTTP POST with a date arrives. See [step 6](#6-the-power-automate-flow) |
+
+Switch on only one of them, otherwise the same problem is investigated twice. n8n owns the trigger, the check and the mailbox. Claude only
+investigates.
 
 ```text
-Every day 08:30
+Every day 08:30  (or: alert from Power Automate, with a valid date)
   └─> Settings
         └─> Query metric checks (BigQuery)
               └─> Did any metric breach?
@@ -14,6 +22,8 @@ Every day 08:30
                                              └─> Did Claude find a cause?
                                                    ├─ yes ──> Email: Anomaly Alert Summary (owner only)
                                                    └─ no / no answer ──> Email: human investigation needed (owner only)
+
+All three endings ──> Create run log if missing ──> Add to run log
 ```
 
 **Why the flow waits.** The Claude Code routine API answers at once with a session link, not with the finished
@@ -111,13 +121,14 @@ For daily, unattended runs, use the cloud routine below.
    Anyone who can use the environment can read these variables. That is acceptable here because the key can only read
    synthetic, aggregated data. With real data, use your organisation's approved secret handling.
 
-## 4. Import the flow
+## 4. Import the flows
 
-In n8n: create a workflow, open the **...** menu next to its name, choose **Import > From file** and pick `n8n/workflow_0830_anomaly_gate.json`. Then:
+Do this once for each file. In n8n: create a workflow, open the **...** menu next to its name, choose **Import > From file** and pick
+`n8n/workflow_0830_anomaly_gate.json` or `n8n/workflow_power_automate_alert.json`. Then:
 
 1. Fill in the **Settings** node: project ID, Fire URL, `owner_email` (who gets the alert) and `sender_email` (the account it is sent
    from). If `sender_email` is missing or empty, the owner's address is used as the sender.
-2. Add three credentials:
+2. Add three credentials. For the second flow, select the same ones again:
 
    | Node | Credential type | Value |
    |---|---|---|
@@ -165,9 +176,62 @@ Run the flow by hand once per date. Change the date in `run_config`, inside the 
 The date is fixed because the synthetic data ends on 2026-12-20. If you switch the flow on with a breach date still set,
 it sends the same alert every morning. For live data, use the production line in the SQL comment.
 
+## 6. The Power Automate flow
+
+This flow waits for an HTTP POST. The request has to carry the date to check and a secret:
+
+```text
+POST <n8n address>/webhook/kpi-alert
+X-Alert-Secret: <secret>
+Content-Type: application/json
+
+{ "check_date": "2026-12-12" }
+```
+
+| n8n answers | Meaning |
+|---|---|
+| 202 | Accepted, the check has started |
+| 400 | The date is missing or wrong |
+| 403 | The secret is missing or wrong |
+| 404 | The flow is not switched on, or Execute has not been pressed |
+
+**Test it without Power Automate.** `demo/send-test-alert.js` sends the same request from this computer:
+
+1. In Git Bash, in the project folder, run `node demo/send-test-alert.js 2026-12-12`. The first time, it only shows a name and a secret.
+2. In n8n, open **Alert from Power Automate**, create a **Header Auth** credential with that name and value, and save the flow.
+3. Start `node demo/local-demo.js` in another Git Bash window, so Claude can answer.
+4. Press **Execute** in n8n, then run the command from step 1 again. Press Execute again before every new test.
+
+Wait until one run has finished before you start the next. Claude handles one investigation at a time.
+
+**Connect a real Power Automate flow (not tested here).** Add an HTTP action after the alert, with the method, headers and body shown above. This HTTP
+action may need a paid licence. n8n also needs a public HTTPS address: with the Cloudflare Tunnel from step 2, add a second public hostname with the path
+`webhook/kpi-alert`. Then publish the flow in n8n and leave the 08:30 flow off. Keep the secret in a secured input in Power Automate, so it
+doesn't show in the run history.
+
+## 7. The run log
+
+Both flows write to the same n8n table, `anomaly_run_log`. The first run creates it. To open it, go to the n8n start page and choose **Data tables**.
+
+| Column | Meaning |
+|---|---|
+| `run_id`, `check_date` | Which run, and which day was checked |
+| `started_by` | `08:30 schedule` or `Power Automate alert`. `(test)` means it was started with Execute |
+| `check_result`, `failed_checks` | The status from BigQuery and which checks were not OK |
+| `claude_conclusion` | Claude's verdict, `No usable brief`, or `Not needed` on a healthy day |
+| `email_sent` | Which email was sent, or `None` |
+| `person_agreed`, `comment` | Filled in by hand after reading the email: Yes or No, and why |
+
+The row is added after the email, so if a step before that fails, there is no row. The failed run is then listed under **Executions** in n8n.
+The log is in n8n because BigQuery Sandbox [doesn't allow adding rows](https://docs.cloud.google.com/bigquery/docs/sandbox?hl=en), and because Claude's key has to
+stay read-only.
+
 ---
 
 ## Node reference
+
+The numbers are for the 08:30 flow. The Power Automate flow has the same nodes, but starts with a Webhook, a check that the date is valid, and
+a reply to the sender.
 
 | # | Node | Type | Key settings |
 |---|---|---|---|
@@ -175,12 +239,14 @@ it sends the same alert every morning. For live data, use the production line in
 | 2 | Settings | Edit Fields | `bq_project_id`, `routine_fire_url`, `owner_email`, `sender_email`. The addresses are stored only here |
 | 3 | Query metric checks | Google BigQuery | Execute Query, `sql/02_n8n_0830_gate.sql`, location EU. Always returns one row |
 | 4 | Did any metric breach? | IF | `status` is `ANOMALY` or `NO_DATA` |
-| 5 | All clear (no email) | Edit Fields | Logs the status and the date. Runs are kept for 14 days |
+| 5 | All clear (no email) | Edit Fields | Keeps the status and the date. The run log gets a row too |
 | 6 | Start Claude investigation | HTTP Request | POST to the Fire URL, header `anthropic-version: 2026-10-21`. No retry, because every call starts a new run |
 | 7 | Wait for triage brief | Wait | Resume on webhook call, POST, limit 45 minutes |
 | 8 | Did Claude find a cause? | IF | Verdict is late data or consent shift, and the subject and text are not empty |
 | 9 | Email: Anomaly Alert Summary | Send Email | To owner only. Subject from Claude. Fixed text around Claude's brief |
 | 10 | Email: human investigation needed | Send Email | To owner only. Used when the cause is unknown or there is no usable brief. Includes Claude's brief if there is one |
+| 11 | Create run log if missing | Data table | Creates `anomaly_run_log` the first time, then reuses it |
+| 12 | Add to run log | Data table | Adds one row per run |
 
 ### n8n to Claude (node 6)
 

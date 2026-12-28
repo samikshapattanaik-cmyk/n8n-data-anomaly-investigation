@@ -79,7 +79,7 @@
           "mode": "id",
           "value": "={{ $json.bq_project_id }}"
         },
-        "sqlQuery": "-- 02_n8n_0830_gate.sql\n-- This is the query n8n runs at 08:30 (Stockholm time). It gets the check result for one date.\n-- If I change it here, I also need to paste it into the BigQuery node in n8n.\n--\n-- It always returns one row. If the date has no data, the LEFT JOIN finds nothing and the status is NO_DATA.\n-- n8n starts the Claude investigation when the status is ANOMALY or NO_DATA. Anything else means no email.\n-- =====================================================================\n\n-- The demo data ends on 2026-12-20, so I set the date by hand. Dates to test with:\n--   2026-12-19  normal day, no email\n--   2026-12-20  data only partly loaded\n--   2026-12-04  consent denied spike\n--   2026-12-12  mobile conversion falls\n-- With live data, use this instead: DATE_SUB(CURRENT_DATE('Europe/Stockholm'), INTERVAL 1 DAY)\nWITH run_config AS (\n  SELECT DATE '2026-12-20' AS check_date\n)\n\nSELECT\n  run_config.check_date,\n  IFNULL(checks.status, 'NO_DATA') AS status,\n  checks.sessions_check,\n  checks.conversion_rate_check,\n  checks.average_order_value_check\nFROM run_config\nLEFT JOIN analytics_reporting.vw_daily_metric_checks AS checks\n  ON checks.event_date = run_config.check_date;\n",
+        "sqlQuery": "-- 02_n8n_0830_gate.sql\n-- This is the query n8n runs at 08:30 (Stockholm time). It gets the check result for one date.\n-- The Power Automate flow uses the same query, but gets the date from the alert.\n-- If I change it here, I also need to paste it into the BigQuery node in both flows.\n--\n-- It always returns one row. If the date has no data, the LEFT JOIN finds nothing and the status is NO_DATA.\n-- n8n starts the Claude investigation when the status is ANOMALY or NO_DATA. Anything else means no email.\n-- =====================================================================\n\n-- The demo data ends on 2026-12-20, so I set the date by hand. Dates to test with:\n--   2026-12-19  normal day, no email\n--   2026-12-20  data only partly loaded\n--   2026-12-04  consent denied spike\n--   2026-12-12  mobile conversion falls\n-- With live data, use this instead: DATE_SUB(CURRENT_DATE('Europe/Stockholm'), INTERVAL 1 DAY)\nWITH run_config AS (\n  SELECT DATE '2026-12-20' AS check_date\n)\n\nSELECT\n  run_config.check_date,\n  IFNULL(checks.status, 'NO_DATA') AS status,\n  checks.sessions_check,\n  checks.conversion_rate_check,\n  checks.average_order_value_check\nFROM run_config\nLEFT JOIN analytics_reporting.vw_daily_metric_checks AS checks\n  ON checks.event_date = run_config.check_date;\n",
         "options": {
           "location": "EU"
         }
@@ -126,7 +126,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        880,
+        1540,
         180
       ],
       "parameters": {
@@ -254,7 +254,7 @@
         "toEmail": "={{ $('Settings').first().json.owner_email }}",
         "subject": "={{ $json.body.email_subject }}",
         "emailFormat": "text",
-        "text": "=Hi,\n\nThe 08:30 check found a change in the data for {{ $('Query metric checks').first().json.check_date }}. Claude looked into it and found a likely cause.\n\nWHAT THE CHECK FOUND\n- Sessions: {{ ($('Query metric checks').first().json.sessions_check || 'No data loaded').replace('Sessions ', '') }}\n- Conversion rate: {{ ($('Query metric checks').first().json.conversion_rate_check || 'No data loaded').replace('Conversion rate ', '') }}\n- Average order value: {{ ($('Query metric checks').first().json.average_order_value_check || 'No data loaded').replace('Average order value ', '') }}\n\nCLAUDE'S BRIEF\n{{ $json.body.brief_text }}\n\nWHAT TO DO NOW\nRead the brief and check that you agree. If you do, decide who else needs to know. Only you have received this email.\n\nRun: n8n-{{ $execution.id }}",
+        "text": "=Hi,\n\nThe 08:30 check found a change in the data for {{ $('Query metric checks').first().json.check_date }}. Claude looked into it and found a likely cause.\n\nWHAT THE CHECK FOUND\n- Sessions: {{ ($('Query metric checks').first().json.sessions_check || 'No data loaded').replace('Sessions ', '') }}\n- Conversion rate: {{ ($('Query metric checks').first().json.conversion_rate_check || 'No data loaded').replace('Conversion rate ', '') }}\n- Average order value: {{ ($('Query metric checks').first().json.average_order_value_check || 'No data loaded').replace('Average order value ', '') }}\n\nCLAUDE'S BRIEF\n{{ $json.body.brief_text }}\n\nWHAT TO DO NOW\nRead the brief and check that you agree. If you do, decide who else needs to know. Only you have received this email.\nThen open the run log in n8n (Data tables) and fill in person_agreed with Yes or No.\n\nRun: n8n-{{ $execution.id }}",
         "options": {
           "appendAttribution": false
         }
@@ -276,10 +276,188 @@
         "toEmail": "={{ $('Settings').first().json.owner_email }}",
         "subject": "=[Anomaly Alert] {{ $('Query metric checks').first().json.check_date }}: human investigation needed",
         "emailFormat": "text",
-        "text": "=Hi,\n\nThe 08:30 check found a problem in the data for {{ $('Query metric checks').first().json.check_date }}. The cause is not known. An analyst needs to investigate.\n\nWHAT THE CHECK FOUND\n- Sessions: {{ ($('Query metric checks').first().json.sessions_check || 'No data loaded').replace('Sessions ', '') }}\n- Conversion rate: {{ ($('Query metric checks').first().json.conversion_rate_check || 'No data loaded').replace('Conversion rate ', '') }}\n- Average order value: {{ ($('Query metric checks').first().json.average_order_value_check || 'No data loaded').replace('Average order value ', '') }}\n\nWHAT CLAUDE FOUND\n{{ $json.body?.verdict === 'ANOMALY_CONFIRMED_CAUSE_UNDETERMINED' && $json.body?.brief_text ? $json.body.brief_text : 'Claude did not return a usable brief, so nothing has been ruled out yet. Start with these checks: has the whole day loaded, did more visitors deny consent, and is the change in one device or channel?' }}\n\nWHAT TO DO NOW\nAsk an analyst to investigate before anyone acts on these numbers. Only you have received this email.\n\nClaude session: {{ $('Start Claude investigation').isExecuted ? ($('Start Claude investigation').first(0)?.json?.claude_code_session_url ?? 'not started') : 'not started' }}\nRun: n8n-{{ $execution.id }}",
+        "text": "=Hi,\n\nThe 08:30 check found a problem in the data for {{ $('Query metric checks').first().json.check_date }}. The cause is not known. An analyst needs to investigate.\n\nWHAT THE CHECK FOUND\n- Sessions: {{ ($('Query metric checks').first().json.sessions_check || 'No data loaded').replace('Sessions ', '') }}\n- Conversion rate: {{ ($('Query metric checks').first().json.conversion_rate_check || 'No data loaded').replace('Conversion rate ', '') }}\n- Average order value: {{ ($('Query metric checks').first().json.average_order_value_check || 'No data loaded').replace('Average order value ', '') }}\n\nWHAT CLAUDE FOUND\n{{ $json.body?.verdict === 'ANOMALY_CONFIRMED_CAUSE_UNDETERMINED' && $json.body?.brief_text ? $json.body.brief_text : 'Claude did not return a usable brief, so nothing has been ruled out yet. Start with these checks: has the whole day loaded, did more visitors deny consent, and is the change in one device or channel?' }}\n\nWHAT TO DO NOW\nAsk an analyst to investigate before anyone acts on these numbers. Only you have received this email.\nThen open the run log in n8n (Data tables) and fill in person_agreed with Yes or No.\n\nClaude session: {{ $('Start Claude investigation').isExecuted ? ($('Start Claude investigation').first(0)?.json?.claude_code_session_url ?? 'not started') : 'not started' }}\nRun: n8n-{{ $execution.id }}",
         "options": {
           "appendAttribution": false
         }
+      }
+    },
+    {
+      "id": "n11",
+      "name": "Create run log if missing",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1780,
+        60
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "anomaly_run_log",
+        "columns": {
+          "column": [
+            {
+              "name": "run_id",
+              "type": "string"
+            },
+            {
+              "name": "check_date",
+              "type": "string"
+            },
+            {
+              "name": "started_by",
+              "type": "string"
+            },
+            {
+              "name": "check_result",
+              "type": "string"
+            },
+            {
+              "name": "failed_checks",
+              "type": "string"
+            },
+            {
+              "name": "claude_conclusion",
+              "type": "string"
+            },
+            {
+              "name": "email_sent",
+              "type": "string"
+            },
+            {
+              "name": "person_agreed",
+              "type": "string"
+            },
+            {
+              "name": "comment",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      }
+    },
+    {
+      "id": "n12",
+      "name": "Add to run log",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        60
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "anomaly_run_log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_id": "=n8n-{{ $execution.id }}",
+            "check_date": "={{ $('Query metric checks').first().json.check_date }}",
+            "started_by": "=08:30 schedule{{ $execution.mode === 'test' ? ' (test)' : '' }}",
+            "check_result": "={{ $('Query metric checks').first().json.status }}",
+            "failed_checks": "={{ ['sessions_check', 'conversion_rate_check', 'average_order_value_check'].map(c => $('Query metric checks').first().json[c]).filter(c => c && c !== 'OK').join('; ') }}",
+            "claude_conclusion": "={{ !$('Start Claude investigation').isExecuted ? 'Not needed' : ($('Wait for triage brief').isExecuted && $('Wait for triage brief').first().json.body?.brief_text && ['LIKELY_LATE_PARTIAL_DATA', 'CONSENT_MIX_SHIFT', 'ANOMALY_CONFIRMED_CAUSE_UNDETERMINED'].find(v => v === $('Wait for triage brief').first().json.body.verdict)) || 'No usable brief' }}",
+            "email_sent": "={{ $('Email: Anomaly Alert Summary').isExecuted ? 'Anomaly Alert Summary' : $('Email: human investigation needed').isExecuted ? 'Human investigation needed' : 'None' }}",
+            "person_agreed": "",
+            "comment": ""
+          },
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "check_date",
+              "displayName": "check_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "started_by",
+              "displayName": "started_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "check_result",
+              "displayName": "check_result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "failed_checks",
+              "displayName": "failed_checks",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "claude_conclusion",
+              "displayName": "claude_conclusion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email_sent",
+              "displayName": "email_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "person_agreed",
+              "displayName": "person_agreed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "comment",
+              "displayName": "comment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
       }
     }
   ],
@@ -376,6 +554,50 @@
         [
           {
             "node": "Email: human investigation needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All clear (no email)": {
+      "main": [
+        [
+          {
+            "node": "Create run log if missing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email: Anomaly Alert Summary": {
+      "main": [
+        [
+          {
+            "node": "Create run log if missing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email: human investigation needed": {
+      "main": [
+        [
+          {
+            "node": "Create run log if missing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create run log if missing": {
+      "main": [
+        [
+          {
+            "node": "Add to run log",
             "type": "main",
             "index": 0
           }

@@ -19,7 +19,7 @@ services:
       N8N_PROXY_HOPS: 1
       N8N_DIAGNOSTICS_ENABLED: "false"
       EXECUTIONS_DATA_PRUNE: "true"
-      EXECUTIONS_DATA_MAX_AGE: 336   # hours: 14 days of runs, which is the all-clear log
+      EXECUTIONS_DATA_MAX_AGE: 336   # hours: 14 days of runs. The run log table is kept
     volumes:
       - n8n_data:/home/node/.n8n
 

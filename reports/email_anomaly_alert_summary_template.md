@@ -10,6 +10,9 @@ There are two emails. Both go to the **metric owner only**, who decides who else
 The fixed text is in the two Send Email nodes in n8n. Claude only writes the brief that goes inside it. Everything is plain text, with totals
 only and no personal data.
 
+The texts below are from the 08:30 flow. In the Power Automate flow, only the first sentence differs: "Power Automate sent an alert for {check_date}.
+n8n checked the data again and also found a change."
+
 ## Email 1: Anomaly Alert Summary
 
 **Subject:** written by Claude, for example `[Anomaly Alert] sessions -39% on 2026-12-04: Consent Mix Shift`
@@ -29,6 +32,7 @@ CLAUDE'S BRIEF
 
 WHAT TO DO NOW
 Read the brief and check that you agree. If you do, decide who else needs to know. Only you have received this email.
+Then open the run log in n8n (Data tables) and fill in person_agreed with Yes or No.
 
 Run: n8n-{execution id}
 ```
@@ -52,6 +56,7 @@ WHAT CLAUDE FOUND
 
 WHAT TO DO NOW
 Ask an analyst to investigate before anyone acts on these numbers. Only you have received this email.
+Then open the run log in n8n (Data tables) and fill in person_agreed with Yes or No.
 
 Claude session: {link}
 Run: n8n-{execution id}
