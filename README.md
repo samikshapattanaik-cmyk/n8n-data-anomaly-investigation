@@ -45,6 +45,11 @@ investigated twice:
 
 Power Automate itself is not connected here. A small script, [`demo/send-test-alert.js`](demo/send-test-alert.js), sends the same kind of request instead.
 
+![Flow 2 after a run: the alert arrived, Claude investigated, the human investigation email was sent and the run was logged](docs/images/n8n-flow-power-automate.png)
+
+*Flow 2 in a test run for 12 December. Claude ruled out late data and a consent shift, and saw that the drop was on mobile. It could not tell why,
+so the email asked for a human investigation.*
+
 n8n owns the schedule, the check and the mailbox. Claude only investigates, always in the same order:
 
 1. **Is the data complete?** If the day hasn't fully loaded, stop there.
@@ -185,7 +190,7 @@ An AI can answer differently from one run to the next, so each date should be ru
 |---|---|---|---|
 | 2026-12-20 | Only 7 of 24 hours loaded | Late or partial data | 1 of 1 |
 | 2026-12-04 | Consent-denied share jumps from 10% to 45% | Consent mix shift | Not run yet |
-| 2026-12-12 | Mobile purchases collapse | Cause unknown, human investigation needed | Not run yet |
+| 2026-12-12 | Mobile purchases collapse | Cause unknown, human investigation needed | 1 of 1 |
 | 2026-12-19 | Nothing, a normal day | No email | Not run yet |
 
 1. Set up BigQuery and Claude with [docs/setup.md](docs/setup.md), and n8n and the email with [docs/n8n-setup.md](docs/n8n-setup.md).
