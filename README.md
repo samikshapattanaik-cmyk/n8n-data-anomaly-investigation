@@ -13,12 +13,29 @@ Power Automate, and keeps a log of every run.
 
 ## Why I built this
 
-When a KPI line suddenly drops overnight, stakeholders panic. I had already built Power Automate alerts that stopped the dashboard
-refresh when a number was partial or past a threshold. After that it was up to me, as the analyst, to find out whether the GA4 data was
-late or something else was wrong.
+When a KPI line suddenly drops overnight, stakeholders panic. In my previous job at NZ Herald, I built Power Automate alerts that stopped the
+dashboard refresh when a number was partial or past a threshold. After that it was up to me, as the analyst, to find out whether the GA4 data
+was late or something else was wrong. That was before AI was an obvious option for this kind of work. Now it is.
 
 This project takes that one step further: the first round of investigation is done before I open the dashboard. I get a brief with the
 numbers and what has been ruled out, so I can give stakeholders an answer sooner and spend my time on the cases that need a person.
+
+### Why AI, and is it worth it?
+
+**AI doesn't find the drop. SQL does.** A fixed rule is cheaper, and it gives the same answer every time. AI helps with the step after that: it runs the
+checks in order, reads the results together and explains them in plain language.
+
+**How it helps the team:**
+
+- There is a first answer when stakeholders start asking, not an hour later.
+- The same checks are done every time, also when the analyst is busy or away.
+- Late data and consent changes are recognised early, so nobody acts on a drop that isn't real.
+
+**Is it worth it?** My estimate, not a measured result: checking an alert by hand takes about 45 minutes, and reviewing the brief about 10. With three
+alerts a month, that saves around 20 hours a year for one team. Setup, maintenance and the cost of the AI have to come off that. So for a few
+alerts, the time saved is not the main reason. The faster first answer is. It pays off more when more metrics and teams use the same setup.
+
+A person still decides. The [run log](#the-run-log) shows how often Claude was right, so a team can judge the value from its own numbers.
 
 ## How it works
 
@@ -94,7 +111,8 @@ so its file here has two more nodes than the picture above.
 
 ### The nodes in version 2
 
-I used AI to create the workflow files (JSON), so I could import them instead of adding every node by hand. This is what each node is, in the
+I used AI to create the workflow files (JSON), so I could import them instead of adding every node by hand. Then I went through and validated each
+node myself. This is what each node is, in the
 order it runs, and what to search for in n8n to find it:
 
 | Node in the flow | Search in n8n for | What it does |
