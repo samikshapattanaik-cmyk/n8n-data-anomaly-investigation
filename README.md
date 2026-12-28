@@ -333,6 +333,37 @@ DATE_SUB(CURRENT_DATE('Europe/Stockholm'), INTERVAL 1 DAY)
 - **With real data,** ids such as `user_pseudo_id` can be personal data under GDPR, and what Claude reads is sent to Anthropic. Involve your data
   protection officer first.
 
+## What an investigation can cost
+
+An AI that chooses its own queries could keep going, and on a large dataset that costs money. There are two costs: the tokens Claude uses, and the
+data BigQuery reads. These are the limits for one investigation:
+
+| Limit | Value | What enforces it |
+|---|---|---|
+| Claude's cost | About $3 | Claude Code stops the run (`--max-budget-usd`) |
+| Claude's steps and time | 40 steps, 15 minutes | Claude Code and the demo script |
+| Data read by one query | 1 GB | BigQuery refuses a larger query before it runs, so it costs nothing |
+| Number of queries | 15 | The safety script blocks the next one |
+| Claude's own queries | 6 of those 15 | Only an instruction in `CLAUDE.md`. Nothing blocks number 7 |
+
+So Claude can read at most 15 GB per investigation. BigQuery Sandbox has 1 TiB free per month.
+
+**If a limit is reached, the alert still goes out.** At the query limit, Claude writes the brief with what it has. At the cost, step or time limit there
+is no brief, so the metric owner gets the "human investigation needed" email with the reason. I tested this with a stand-in for Claude, not
+in a real run yet.
+
+**The $3 is an estimate.** Claude Code calculates it from the tokens at API prices, and it can go slightly over. With a Claude subscription, I don't
+pay that amount. The run counts towards the limits of my plan instead, but it is still stopped at the same point. The cost and step limits are in the demo
+script, so a cloud routine doesn't have them. The query and data limits apply in both.
+
+**In a company with large data,** I would start with the tables. A normal view doesn't make a query cheaper, because BigQuery reads the tables
+behind it every time. So I would:
+
+- partition the tables by date, so a query for 8 days only reads 8 days
+- save the daily totals in a small table once a day, and let Claude query only that
+- set a [daily quota](https://docs.cloud.google.com/bigquery/docs/custom-quotas) in BigQuery, which also covers n8n's own check, and a monthly spend limit for the AI
+- save the cost of each run in the run log, to see if the investigations are worth it
+
 ## Why n8n?
 
 I have used Power Automate for alerts, and it could do much of this too. It can

@@ -4,7 +4,8 @@
 # Exit 0 = allow. Exit 2 = block, and the message on stderr is shown to Claude.
 #
 # BigQuery MCP calls: one SELECT / WITH statement, no mutating keywords,
-#                     no raw identifier fields, no raw dataset.
+#                     no raw identifier fields, no raw dataset. At most 15 queries
+#                     per investigation.
 # Bash calls:         only the curl POST that returns the brief to n8n.
 # Read calls:         only CLAUDE.md, the email template and the business notes.
 # Everything else:    blocked. That includes connectors such as Gmail and Drive,
@@ -93,5 +94,21 @@ has_word 'email|e_mail|ip_address|user_id|client_id|user_pseudo_id|session_id|ph
 
 has_word 'analytics_raw' "$text" \
   && block "the raw dataset is off-limits. Query analytics_reporting.vw_daily_metric_checks or analytics_reporting.vw_journey_daily_baselines."
+
+# --- Query limit ------------------------------------------------------------
+# The playbook needs 6 fixed queries and allows 6 of Claude's own. The other 3 are for retries after an SQL error.
+# Every allowed query makes one numbered folder in the temp folder, per Claude session. mkdir works only once
+# per number, so two queries at the same time can't share one. Blocked queries are not counted.
+MAX_QUERIES=15
+if [[ "$tool" == *execute_sql* ]]; then
+  session="$(jq -r '.session_id // "" | gsub("[^A-Za-z0-9-]"; "")' <<<"$payload")"
+  [[ -n "$session" ]] || block "no session id, so the queries can't be counted."
+  count="${TMPDIR:-/tmp}/anomaly-queries-$session"
+  mkdir -p "$count" 2>/dev/null || block "the queries can't be counted, because the temp folder can't be written to."
+  for (( n = 1; n <= MAX_QUERIES; n++ )); do
+    mkdir "$count/$n" 2>/dev/null && exit 0
+  done
+  block "query limit reached ($MAX_QUERIES in this investigation). Send no more queries. Write the brief with the results you have, and say in it that the query limit was reached and what was not checked."
+fi
 
 exit 0

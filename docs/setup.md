@@ -139,7 +139,7 @@ The daily GA4 export can arrive after 08:30. The check then reports missing data
 | | Claude's access |
 |---|---|
 | Reporting views (daily totals, no ids) | Yes, read-only |
-| `CLAUDE.md`, the SQL files and other notes in this project | Yes, read-only |
+| `CLAUDE.md`, the email template and the business notes | Yes, read-only |
 | Raw data, including the CSV file | No |
 | My Google account | No. It uses its own read-only service account |
 | Gmail, Drive and other connectors | No. They are turned off, and the hook blocks them |

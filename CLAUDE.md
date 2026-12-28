@@ -169,6 +169,8 @@ Only if Steps 1 to 3 have run and Steps 1 and 2 don't explain the breach. Until 
 3. **For each one, say what the data should show if it were true, and what would rule it out.** Then write your own query on the two views to test it.
    Try to prove your favourite wrong, not right.
 4. **Let each result decide the next query.** Use at most 6 queries of your own. Stop earlier if a new query would not change the answer.
+   The hook stops all queries after 15 in one investigation, fixed checks and retries included. If that happens, write the brief with the
+   results you have, and say that the query limit was reached and what was not checked.
 5. **Never use dates after `check_date`.** The check runs the next morning, so later days would not exist yet. The demo data does contain them.
 
 Be honest about what the views can't show. They have daily totals of sessions, purchases and revenue, but no hours, page steps, errors or orders

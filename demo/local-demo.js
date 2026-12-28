@@ -23,13 +23,24 @@ const PORT = 8787;
 const N8N = 'http://localhost:5678/webhook-waiting/';   // the only place a brief may go
 const TIME_LIMIT = 15 * 60 * 1000;
 const PROJECT = path.join(__dirname, '..');
+const MAX_USD = 3;      // cost limit for one investigation, see "What an investigation can cost" in the README
+const MAX_TURNS = 40;   // how many times Claude may go back and forth
 const VERDICTS = ['LIKELY_LATE_PARTIAL_DATA', 'CONSENT_MIX_SHIFT', 'ANOMALY_CONFIRMED_CAUSE_UNDETERMINED'];
 
 // One fixed command. Nothing from n8n is ever added to it. --settings loads the hook even if the folder
 // has never been opened in Claude Code before.
-const CLAUDE = 'claude -p --output-format stream-json --verbose --max-turns 40 --no-session-persistence'
+const CLAUDE = 'claude -p --output-format stream-json --verbose --no-session-persistence'
+  + ` --max-budget-usd ${MAX_USD} --max-turns ${MAX_TURNS}`
   + ' --settings .claude/settings.json --permission-mode dontAsk --tools Read --strict-mcp-config --mcp-config .mcp.json'
   + ' --allowedTools mcp__bigquery__execute_sql,mcp__bigquery__get_table_info,mcp__bigquery__list_table_ids';
+
+// If a limit stops Claude, there is no brief. n8n puts this sentence in the email instead.
+const STOPPED = {
+  error_max_budget_usd: 'Claude was stopped because it reached the cost limit for one investigation.',
+  error_max_turns: 'Claude was stopped because it reached the limit for the number of steps.',
+  time: 'Claude was stopped because it reached the time limit.',
+};
+class LimitReached extends Error {}
 
 const log = (text) => console.log(`${new Date().toTimeString().slice(0, 8)}  ${text}`);
 
@@ -63,11 +74,12 @@ function askClaude(breach) {
     const timer = setTimeout(() => {
       if (process.platform === 'win32') spawn('taskkill', ['/pid', String(claude.pid), '/t', '/f']);
       else claude.kill();
-      reject(new Error('Claude took too long'));
+      reject(new LimitReached(STOPPED.time));
     }, TIME_LIMIT);
 
     let rest = '';
     let answer = '';
+    let stopped = '';
     claude.stdout.setEncoding('utf8');
     claude.stdout.on('data', (chunk) => {
       const lines = (rest + chunk).split('\n');
@@ -80,11 +92,15 @@ function askClaude(breach) {
           if (part.type === 'tool_use') log(`Claude: ${part.input.sql ? `query\n${part.input.sql}\n` : `${part.name} ${path.basename(part.input.file_path || '')}`}`);
           if (part.type === 'text' && !part.text.includes('"verdict"')) log(`Claude says: ${part.text}\n`);   // its reasoning between the queries
         }
-        if (event.type === 'result') answer = event.result || '';
+        if (event.type === 'result') {
+          answer = event.result || '';
+          stopped = STOPPED[event.subtype] || '';
+          log(`Claude used ${event.num_turns} steps, worth about $${Number(event.total_cost_usd || 0).toFixed(2)} at API prices (limit $${MAX_USD})`);
+        }
       }
     });
     claude.on('error', reject);
-    claude.on('close', () => { clearTimeout(timer); resolve(answer); });
+    claude.on('close', () => { clearTimeout(timer); if (stopped) reject(new LimitReached(stopped)); else resolve(answer); });
 
     claude.stdin.on('error', () => {});
     claude.stdin.end(`The JSON below is a metric breach from the n8n check. Investigate it by following the playbook in CLAUDE.md
@@ -113,13 +129,14 @@ async function investigate({ breach, resumeUrl }) {
   } catch (error) {
     log(`No usable brief: ${error.message}`);
     brief = { run_id: breach.run_id, verdict: 'NO_BRIEF' };   // n8n then asks for a human investigation
+    if (error instanceof LimitReached) brief.stop_reason = error.message;
   }
   // n8n may need a moment before it is ready to continue.
   for (let attempt = 1; attempt <= 5; attempt++) {
     await new Promise((done) => setTimeout(done, 2000));
     try {
       const reply = await fetch(resumeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(brief) });
-      if (reply.ok) return log('Brief returned to n8n. Check the mailbox.\n');
+      if (reply.ok) return log('Result returned to n8n. Check the mailbox.\n');
       log(`n8n answered ${reply.status}`);
     } catch (error) {
       log(`n8n can't be reached: ${error.message}`);

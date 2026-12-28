@@ -90,6 +90,10 @@ imported with its BigQuery and SMTP credentials (step 4).
 script returns the brief to n8n, only to `http://localhost:5678`, and only if it has the right form and contains no email address. The hook and
 the read-only key apply as usual. The script listens on this computer only and refuses requests without the token.
 
+**Limits.** After each run, the Git Bash window shows how many steps Claude used and what they were worth at API prices. The limits are `MAX_USD`,
+`MAX_TURNS` and `TIME_LIMIT` at the top of `demo/local-demo.js`. If normal runs come close to the cost limit, raise it. If they stay far below, lower it.
+The query limit is `MAX_QUERIES` in `.claude/hooks/sql-guardrail.sh`, and the data limit per query is `BIGQUERY_MAXIMUM_BYTES_BILLED` in `.mcp.json`.
+
 For daily, unattended runs, use the cloud routine below.
 
 ## 3. Claude Code routine (for scheduled runs)
@@ -279,6 +283,7 @@ a reply to the sender.
 | BigQuery `403` about quota or project | Set the quota project explicitly. See [Permissions and 403 errors](setup.md#permissions-and-403-errors) |
 | BigQuery `Not found` | The 60-day Sandbox limit removed the views. Rebuild them with [setup.md](setup.md), steps 2 to 5 |
 | Email node says `Invalid login` or `535` | Wrong app password, or the User field is not the account the password was created in |
+| The email says that Claude was stopped because it reached a limit | See **Limits** under [Local demo](#local-demo-run-everything-on-one-computer). Check in the Git Bash window what Claude was doing before you raise a limit |
 | Node 6 returns 400 | The `anthropic-version` header is missing, or the routine is paused |
 | Node 6 returns 401 | Wrong token, or `Bearer ` is missing in front of it |
 | Node 6 returns 429 | Hourly limit reached (30 runs per routine) |
