@@ -22,20 +22,30 @@ numbers and what has been ruled out, so I can give stakeholders an answer sooner
 
 ### Why AI, and is it worth it?
 
-**AI doesn't find the drop. SQL does.** A fixed rule is cheaper, and it gives the same answer every time. AI helps with the step after that: it runs the
-checks in order, reads the results together and explains them in plain language.
+For the three checks in this demo, honestly, you could do without AI. They could be written as fixed SQL rules with a standard email. In a larger
+company it is different. There are many metrics, markets and possible causes, and part of the answer is not in a table at all, but in release notes
+or campaign plans. Writing a rule for every combination gets hard, and that is where AI starts to make sense.
 
-**How it helps the team:**
+It also only works if everyone does their own part:
 
-- There is a first answer when stakeholders start asking, not an hour later.
-- The same checks are done every time, also when the analyst is busy or away.
-- Late data and consent changes are recognised early, so nobody acts on a drop that isn't real.
+| Who | What they do here |
+|---|---|
+| SQL view | Calculates the metrics, compares the day with the 7 days before and marks it when a limit is passed. This finds the drop, without AI |
+| Claude | Runs read-only queries on the views to look for the cause, follows the checks in order and explains the result in plain language |
+| Analyst | Builds the views, decides the checks and limits, and judges whether the answer makes sense |
 
-**Is it worth it?** My estimate, not a measured result: checking an alert by hand takes about 45 minutes, and reviewing the brief about 10. With three
-alerts a month, that saves around 20 hours a year for one team. Setup, maintenance and the cost of the AI have to come off that. So for a few
-alerts, the time saved is not the main reason. The faster first answer is. It pays off more when more metrics and teams use the same setup.
+**Why the analyst still matters most.** The reporting layer has to match how the business really works: what counts as a session, a purchase or a normal
+day. If that is wrong, the AI will explain a wrong number very convincingly. Which checks to run also comes from experience and
+business context.
 
-A person still decides. The [run log](#the-run-log) shows how often Claude was right, so a team can judge the value from its own numbers.
+**What if the analyst missed a scenario?** No analyst thinks of everything. In this demo, Claude doesn't make up its own checks. It says that the
+cause is unknown, shows what it ruled out and hands over to a person. A next step could be to let Claude suggest extra read-only checks when the
+fixed ones find nothing, clearly marked as ideas. The analyst then decides which ones to keep. One gap remains: if no limit is passed, Claude never
+starts, so a problem that no rule covers is still missed.
+
+**Is it worth it?** I estimate 45 minutes to check an alert by hand and 10 to review the brief. With three alerts a month that is around 20 hours a
+year, before setup, maintenance and AI costs. I haven't measured this. For me the bigger gain is having a first answer when stakeholders start
+asking, and the same checks every time, also when the analyst is busy or away.
 
 ## How it works
 
@@ -111,9 +121,7 @@ so its file here has two more nodes than the picture above.
 
 ### The nodes in version 2
 
-I used AI to create the workflow files (JSON), so I could import them instead of adding every node by hand. Then I went through and validated each
-node myself. This is what each node is, in the
-order it runs, and what to search for in n8n to find it:
+This is what each node is, in the order it runs, and what to search for in n8n to find it:
 
 | Node in the flow | Search in n8n for | What it does |
 |---|---|---|
@@ -367,6 +375,16 @@ Every hour: ad spend up, but purchases down?
 
 *Why n8n:* two agents would look at the problem separately, so one wrong guess is easier to spot. The agents could only read. Only n8n would have the
 key that can pause a campaign, and use it only after a person says yes.
+
+## How I used AI in this project
+
+Claude has two roles here. It investigates the alerts, as described above, and it helped me build the project:
+
+- **The idea and the decisions are mine:** what to build, how the flow should work, what the AI may see and what a person has to decide.
+- **Claude created the files** from that: the n8n workflows (JSON), the SQL, the synthetic data and the scripts. Importing the JSON was faster than adding every
+  node by hand. I asked for changes to the SQL until it was simple enough to follow.
+- **I validated each n8n node myself** and ran the tests on my own computer.
+- **This README was drafted with Claude** from my experience, ideas and feedback.
 
 ## Good to know
 
