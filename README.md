@@ -109,7 +109,8 @@ are in the [setup guide](docs/n8n-setup.md#6-the-power-automate-flow).
 ![Version 2 after a run: the alert arrived, Claude investigated, the human investigation email was sent and the run was logged](docs/images/n8n-flow-power-automate.png)
 
 *Version 2 in a test run for 12 December. Claude ruled out late data and a consent shift, and saw that the drop was on mobile. It could not tell
-why, so the email asked for a human investigation. This run was before I gave Claude its own investigation step.*
+why, so the email asked for a human investigation. This run was before I gave Claude its own investigation
+step. The [email below](#what-the-email-looks-like) is from after.*
 
 Only one version should be switched on, so the same problem isn't investigated twice.
 
@@ -153,8 +154,52 @@ There is no special Claude node. n8n calls Claude Code through a normal HTTP req
 
 ## What the email looks like
 
-This is the email from a version 1 test run for 20 December, slightly shortened. In version 2 it starts with "Power Automate
-sent an alert" instead:
+This is from my first test run with Claude's own investigation, for 12 December, slightly shortened:
+
+```text
+Power Automate sent an alert for 2026-12-12. n8n checked the data again and also found a problem.
+The cause is not known. An analyst needs to investigate.
+
+VERDICT: Anomaly Confirmed - Cause Undetermined (Human Investigation Required)
+
+Recorded mobile purchases almost stopped on 12 December, in all channels. Mobile traffic was normal.
+
+THE NUMBERS
+- conversion_rate: 2.44% vs 4.08% baseline (-40%, threshold 35%)
+
+SHOWN BY THE DATA
+1. Completeness: 24/24 hours loaded, 1.05x baseline. OK
+2. Consent mix: denied share 10.4% vs 9.9% baseline. OK, does not explain it
+3. Segments: mobile 0.37% vs 2.89%, with 7 purchases vs 53 per day. Desktop was normal, 5.07% vs 4.91%
+
+MOST LIKELY EXPLANATION (NOT CONFIRMED)
+The new address form in the mobile checkout, released 11 December at 21:40, either blocks purchases
+or stopped the purchase event.
+- For: the drop is on mobile only, and 12 December is the first full day after the release
+- Still open: the views can't separate lost orders from lost tracking. In June, tablet purchases
+  vanished in GA4 while shop orders were normal
+
+OTHER EXPLANATIONS TESTED
+- Payment maintenance: less likely, because it covered all devices and desktop was normal
+- Paid Social campaign: less likely, because mobile Paid Social sessions were 487 vs 468 per day.
+  Without Paid Social, mobile still fell to 0.50% vs 3.20%
+- Normal variation: less likely, because the lowest mobile rate in the 19 earlier days was 2.20%
+
+SUGGESTED NEXT CHECK
+Compare 12 December mobile orders in the shop system with the 7 recorded here. If orders are also low,
+test the address form on a phone. If orders are normal, check the purchase event.
+
+IDEA FOR A NEW CHECK
+Compare daily GA4 purchases with shop system orders per device.
+```
+
+The fixed checks only found *where* the drop was. Connecting it with the release and the case in June, and ruling out the campaign and the payment
+maintenance, was Claude's own work. It still doesn't call the release the cause, because the data can't prove it.
+
+<details>
+<summary><b>When a fixed check already explains it:</b> the email for 20 December, where only 7 of 24 hours had loaded.</summary>
+
+From a version 1 test run, slightly shortened:
 
 ```text
 Hi,
@@ -186,6 +231,8 @@ Check the status of the BigQuery load for 20 December, and run this check again 
 WHAT TO DO NOW
 Read the brief and check that you agree. If you do, decide who else needs to know. Only you have received this email.
 ```
+
+</details>
 
 <details>
 <summary><b>And if Claude can't be reached?</b> The alert still goes out, and asks for a human instead.</summary>
@@ -242,16 +289,16 @@ looks like, and which harmless explanations to rule out first.
 
 The data has three problems planted in it, plus normal days. I know the right answer for each date, so I can test whether Claude finds it:
 
-| Date | What I planted | Expected result | My tests |
-|---|---|---|---|
-| 2026-12-20 | Only 7 of 24 hours loaded | Late or partial data | Correct, 2 of 2 runs (one per version) |
-| 2026-12-04 | Consent-denied share jumps from 10% to 45% | Consent mix shift | Correct, 1 run |
-| 2026-12-12 | Mobile purchases collapse | Cause unknown, human investigation needed | Correct, 1 run |
-| 2026-12-19 | Nothing, a normal day | No email | Correct, 3 of 3 runs |
+| Date | What I planted | Expected result | First playbook, fixed checks only | Now, with Claude's own investigation |
+|---|---|---|---|---|
+| 2026-12-20 | Only 7 of 24 hours loaded | Late or partial data | Correct, 2 of 2 runs | Not run again |
+| 2026-12-04 | Consent-denied share jumps from 10% to 45% | Consent mix shift | Correct, 1 run | Not run again |
+| 2026-12-12 | Mobile purchases collapse | Not confirmed, human investigation needed. Now also a likely explanation | Correct, 2 of 2 runs | Correct, 1 run |
+| 2026-12-19 | Nothing, a normal day | No email | Correct, 3 of 3 runs | Claude isn't started on a normal day |
 
-**These runs were made with my first playbook, which only had the fixed checks.** Claude's own investigation is new and I have not tested it yet. It matters
-for 12 December, where the fixed checks don't explain the drop. There, a good brief should find a likely explanation, rule out the misleading leads in the
-notes and still ask a person to confirm it.
+For 20 and 4 December, the fixed checks explain the drop and Claude stops there, so its own investigation only matters for 12 December. In that run it
+found the lead that fits, tested three other explanations and left the decision to a person. I planted that lead in the notes together with misleading
+ones, so a real case will be messier.
 
 Claude can't look up the answers. The safety script blocks this README, the scenario file and the SQL files, so it only sees its instructions, the
 email template and the business notes.

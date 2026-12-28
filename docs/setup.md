@@ -1,7 +1,10 @@
 # Setup
 
 How to build the project from scratch: BigQuery first, then the read-only key and Claude. n8n and the emails are in
-[n8n-setup.md](n8n-setup.md). Run commands from the project folder.
+[n8n-setup.md](n8n-setup.md).
+
+**Run all commands from the project folder,** the one with `CLAUDE.md` in it. The easiest way is to open that folder in VS Code and use its Git Bash
+terminal. To check, run `ls CLAUDE.md`. If it says "No such file", you are in the wrong folder. This also matters when you unzip or copy files.
 
 ## BigQuery and Claude
 
