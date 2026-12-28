@@ -183,15 +183,20 @@ looks like, and which harmless explanations to rule out first.
 
 ## Try it
 
-The data has three problems planted in it, plus normal days. I know the right answer for each date, so I can test whether Claude finds it.
-An AI can answer differently from one run to the next, so each date should be run three times:
+The data has three problems planted in it, plus normal days. I know the right answer for each date, so I can test whether Claude finds it:
 
-| Date | What I planted | Expected result | Correct so far |
+| Date | What I planted | Expected result | My test, one run per date |
 |---|---|---|---|
-| 2026-12-20 | Only 7 of 24 hours loaded | Late or partial data | 1 of 1 |
-| 2026-12-04 | Consent-denied share jumps from 10% to 45% | Consent mix shift | Not run yet |
-| 2026-12-12 | Mobile purchases collapse | Cause unknown, human investigation needed | 1 of 1 |
-| 2026-12-19 | Nothing, a normal day | No email | Not run yet |
+| 2026-12-20 | Only 7 of 24 hours loaded | Late or partial data | Correct |
+| 2026-12-04 | Consent-denied share jumps from 10% to 45% | Consent mix shift | Correct |
+| 2026-12-12 | Mobile purchases collapse | Cause unknown, human investigation needed | Correct |
+| 2026-12-19 | Nothing, a normal day | No email | Not tested yet |
+
+One run per date shows that it works, not how reliable it is. An AI can answer differently from one run to the next, so before using it in a
+company I would repeat each case many times.
+
+The demo handles one investigation at a time. If a second alert comes in while Claude is still busy, it isn't lost: the metric owner gets the
+"human investigation needed" email instead.
 
 1. Set up BigQuery and Claude with [docs/setup.md](docs/setup.md), and n8n and the email with [docs/n8n-setup.md](docs/n8n-setup.md).
 2. Start the local demo from Git Bash, in the project folder: `node demo/local-demo.js`
