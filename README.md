@@ -95,6 +95,11 @@ alarms. Healthy days are logged too, so a quiet morning can be told apart from a
 
 n8n writes the log, not Claude. Claude's access to BigQuery stays read-only.
 
+![The run log in n8n: seven test runs with the check result, Claude's conclusion, the email sent and whether I agreed](docs/images/run-log.png)
+
+*The log after my tests. In run n8n-20, Claude was still busy with run n8n-19, so there was no conclusion to agree with. My first run for
+20 December was before I added the log.*
+
 ## What the email looks like
 
 This is the email from one of my test runs for 20 December, slightly shortened:
