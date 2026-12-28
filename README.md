@@ -323,12 +323,12 @@ Every hour: ad spend up, but purchases down?
    ├─ no  ──> stop
    └─ yes ──> Agent 1: is the tracking broken? (tags, UTM links, landing page)
               Agent 2: is the campaign weak? (audience, channel, device)
-                 └─> Agent 3: compares both answers and recommends one action
-                        └─> a person approves in Slack or Teams
-                               ├─ tracking is broken ──> Jira: create a ticket, keep the campaign running
-                               ├─ campaign is weak   ──> n8n pauses the campaign (not the AI)
-                               │                            └─> next day: did it help? save the result
-                               └─ not approved       ──> save the reason, stop
+              Agent 3: compares both answers and recommends one action
+                 └─> a person approves in Slack or Teams
+                       ├─ tracking is broken ──> Jira: create a ticket, no pause
+                       ├─ campaign is weak   ──> n8n pauses it (not the AI)
+                       │                         next day: did it help?
+                       └─ not approved       ──> save the reason, stop
 ```
 
 <details>
