@@ -22,26 +22,25 @@ numbers and what has been ruled out, so I can give stakeholders an answer sooner
 
 ### Why AI, and is it worth it?
 
-For the three checks in this demo, honestly, you could do without AI. They could be written as fixed SQL rules with a standard email. In a larger
-company it is different. There are many metrics, markets and possible causes, and part of the answer is not in a table at all, but in release notes
-or campaign plans. Writing a rule for every combination gets hard, and that is where AI starts to make sense.
-
-It also only works if everyone does their own part:
+**If Claude only ran fixed checks, SQL alone would be enough.** That was the weak point of my first playbook. So now the fixed checks come first, and
+Claude's real work starts where they stop: it thinks of possible explanations, tests them and connects the data with what happened in the business.
 
 | Who | What they do here |
 |---|---|
 | SQL view | Calculates the metrics, compares the day with the 7 days before and marks it when a limit is passed. This finds the drop, without AI |
-| Claude | Runs read-only queries on the views to look for the cause, follows the checks in order and explains the result in plain language |
-| Analyst | Builds the views, decides the checks and limits, and judges whether the answer makes sense |
+| Analyst | Builds the views, decides the fixed checks and limits, and judges whether the answer makes sense |
+| Claude | Runs the fixed checks, then investigates on its own when they don't explain the drop |
+
+**What Claude does that a fixed query can't:** it reads the release log, the campaign calendar and past incidents, comes up with explanations, writes a
+query to test each one and lets the result decide what to look at next. In a larger company, with many metrics, markets and possible causes, nobody can
+write all those combinations as rules in advance.
 
 **Why the analyst still matters most.** The reporting layer has to match how the business really works: what counts as a session, a purchase or a normal
-day. If that is wrong, the AI will explain a wrong number very convincingly. Which checks to run also comes from experience and
-business context.
+day. If that is wrong, the AI will explain a wrong number very convincingly. Claude can also be wrong about the cause. That is why it has to call an
+explanation "likely, not confirmed", and a person checks it.
 
-**What if the analyst missed a scenario?** No analyst thinks of everything. In this demo, Claude doesn't make up its own checks. It says that the
-cause is unknown, shows what it ruled out and hands over to a person. A next step could be to let Claude suggest extra read-only checks when the
-fixed ones find nothing, clearly marked as ideas. The analyst then decides which ones to keep. One gap remains: if no limit is passed, Claude never
-starts, so a problem that no rule covers is still missed.
+**What if the analyst missed a scenario?** Claude can test explanations that are not in the fixed checks, and suggest a new check in the brief. The analyst
+decides if it is added. One gap remains: if no limit is passed, Claude never starts, so a problem that no rule covers is still missed.
 
 **Is it worth it?** I estimate 45 minutes to check an alert by hand and 10 to review the brief. With three alerts a month that is around 20 hours a
 year, before setup, maintenance and AI costs. I haven't measured this. For me the bigger gain is having a first answer when stakeholders start
@@ -55,22 +54,29 @@ Both versions do the same investigation. Only the start is different:
 Start ──> BigQuery: is any metric off?
             ├─ no  ──> no email
             └─ yes ──> Claude investigates (read-only)
-                         ├─ cause found   ──> email: Anomaly Alert Summary
-                         └─ cause unknown ──> email: human investigation needed
-                                              (both go to the metric owner only)
+                         ├─ cause found         ──> email: Anomaly Alert Summary
+                         └─ cause not confirmed ──> email: human investigation needed
+                                                    (both go to the metric owner only)
 ```
 
-n8n owns the start, the check and the mailbox. Claude only investigates, always in the same order:
+n8n owns the start, the check and the mailbox. Claude only investigates, in two parts.
+
+**First, the analyst's fixed checks,** always in this order:
 
 1. **Is the data complete?** If the day hasn't fully loaded, stop there.
-2. **Did the consent mix change?** More visitors saying no to cookies can look like a drop in traffic.
+2. **Did the consent mix change?** More visitors saying no to cookies can look like a drop in traffic. If that explains it, stop there.
 3. **Where is the drop?** Is it spread evenly, or sitting in one device or channel?
-4. **Still no explanation? Don't guess.** Say so, list what was ruled out and suggest one thing to check outside BigQuery, such as the
-   release log or ad spend.
 
-**The checks here are limited on purpose.** In a company I would give the AI more to work with: bot traffic, tracking releases, campaign
-calendars, price changes, stock levels and notes from past incidents. Each one is a new step in [`CLAUDE.md`](CLAUDE.md), plus a
-read-only view if it needs new data.
+**Then Claude's own investigation,** if the fixed checks don't explain it:
+
+4. **What could have caused this?** Claude reads the [business notes](context/business_notes.md) and writes down two to four possible explanations.
+5. **Does the data agree?** It writes its own read-only queries to test each one, at most six, and tries to prove its favourite wrong.
+6. **What is shown, and what is only likely?** The brief keeps these apart and gives one thing for a person to check. If nothing fits, it says so.
+
+A campaign on the same day as a drop is a lead, not a cause. So the notes also contain things that look suspicious but have nothing to do with it.
+
+**This is still a small example.** In a company, the notes would come from the real release tool and campaign calendar, and the analyst would add more
+fixed checks to [`CLAUDE.md`](CLAUDE.md), such as bot traffic, price changes and stock levels.
 
 ## Version 1: every morning at 08:30
 
@@ -102,7 +108,7 @@ are in the [setup guide](docs/n8n-setup.md#6-the-power-automate-flow).
 ![Version 2 after a run: the alert arrived, Claude investigated, the human investigation email was sent and the run was logged](docs/images/n8n-flow-power-automate.png)
 
 *Version 2 in a test run for 12 December. Claude ruled out late data and a consent shift, and saw that the drop was on mobile. It could not tell
-why, so the email asked for a human investigation.*
+why, so the email asked for a human investigation. This run was before I gave Claude its own investigation step.*
 
 Only one version should be switched on, so the same problem isn't investigated twice.
 
@@ -242,6 +248,13 @@ The data has three problems planted in it, plus normal days. I know the right an
 | 2026-12-12 | Mobile purchases collapse | Cause unknown, human investigation needed | Correct, 1 run |
 | 2026-12-19 | Nothing, a normal day | No email | Correct, 3 of 3 runs |
 
+**These runs were made with my first playbook, which only had the fixed checks.** Claude's own investigation is new and I have not tested it yet. It matters
+for 12 December, where the fixed checks don't explain the drop. There, a good brief should find a likely explanation, rule out the misleading leads in the
+notes and still ask a person to confirm it.
+
+Claude can't look up the answers. The safety script blocks this README, the scenario file and the SQL files, so it only sees its instructions, the
+email template and the business notes.
+
 A few runs show that it works, not how reliable it is. An AI can answer differently from one run to the next, so before using it in a
 company I would repeat each case many times.
 
@@ -264,7 +277,7 @@ DATE_SUB(CURRENT_DATE('Europe/Stockholm'), INTERVAL 1 DAY)
 
 ## Privacy and access
 
-- **Claude sees daily totals only.** The views contain no user or session ids, and the raw data is off-limits.
+- **Claude sees daily totals only,** and the business notes. The views contain no user or session ids, and the raw data is off-limits.
 - **It has its own read-only key.** A separate Google service account with Viewer access to the reporting views, not my login.
 - **A small script checks every action.** It blocks anything that isn't a `SELECT`, any personal data field, and tools such as Gmail,
   Drive and the browser. Claude can't change files either.
@@ -381,7 +394,7 @@ key that can pause a campaign, and use it only after a person says yes.
 Claude has two roles here. It investigates the alerts, as described above, and it helped me build the project:
 
 - **The idea and the decisions are mine:** what to build, how the flow should work, what the AI may see and what a person has to decide.
-- **Claude created the files** from that: the n8n workflows (JSON), the SQL, the synthetic data and the scripts. Importing the JSON was faster than adding every
+- **Claude created the files** from that: the n8n workflows (JSON), the SQL, the synthetic data, the business notes and the scripts. Importing the JSON was faster than adding every
   node by hand. I asked for changes to the SQL until it was simple enough to follow.
 - **I validated each n8n node myself** and ran the tests on my own computer.
 - **This README was drafted with Claude** from my experience, ideas and feedback.
@@ -402,6 +415,7 @@ Claude has two roles here. It investigates the alerts, as described above, and i
 | [`sql/`](sql) | Datasets, the two views and the query n8n runs |
 | [`data/synthetic/`](data/synthetic) | 28 days of synthetic data and the planted scenarios |
 | [`CLAUDE.md`](CLAUDE.md) | Metric definitions and the investigation playbook |
+| [`context/`](context) | Synthetic business notes: releases, campaigns, operations and past incidents |
 | [`.claude/`](.claude), [`.mcp.json`](.mcp.json) | The safety script, settings and read-only BigQuery connection |
 | [`n8n/`](n8n) | Both versions to import, and the Docker file |
 | [`demo/`](demo) | Runs everything on one computer, and sends test alerts |

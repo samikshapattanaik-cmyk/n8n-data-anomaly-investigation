@@ -15,7 +15,7 @@ n8n checked the data again and also found a change."
 
 ## Email 1: Anomaly Alert Summary
 
-**Subject:** written by Claude, for example `[Anomaly Alert] sessions -39% on 2026-12-04: Consent Mix Shift`
+**Subject:** written by Claude, for example `[Anomaly Alert] sessions -32% on 2026-10-05: Consent Mix Shift`
 
 ```text
 Hi,
@@ -69,10 +69,12 @@ No Markdown tables or bold. Every number comes from a query.
 
 **`email_subject`:** `[Anomaly Alert] {metric} {±x%} on {check_date}: {verdict in words}`
 
-```text
-VERDICT: {Likely Late / Partial Data | Consent Mix Shift | Anomaly Confirmed - Cause Undetermined (Human Investigation Required)}
+### When the data is late or consent explains it (email 1)
 
-{One or two sentences: what happened, and whether it is a measurement issue or a possible business issue.}
+```text
+VERDICT: {Likely Late / Partial Data | Consent Mix Shift}
+
+{One or two sentences: what happened, and that it is a measurement issue.}
 
 THE NUMBERS
 - {metric}: {value} vs {baseline} baseline ({±x%}, threshold {±t%})
@@ -80,33 +82,71 @@ THE NUMBERS
 WHAT WAS CHECKED
 1. Completeness: {hours}/24 hours loaded, {records} records, {ratio}x baseline. {OK | Problem}
 2. Consent mix: denied share {x%} vs {y%} baseline. Granted-only {metric} {value} vs {baseline}. {OK | Shifted | Not run}
-3. Segments: {spread evenly | concentrated in segment}: {value} vs {baseline}. Least affected: {segment}, {value} vs {baseline}. {Not run}
+3. Segments: Not run
 
 SUGGESTED NEXT CHECK
-{One practical action, e.g. "Check the site release log for mobile changes on 11-12 December."}
+{One practical action}
 
 Baseline = previous 7 days. Figures are observed BigQuery export numbers, not GA4 UI modelled numbers.
 ```
 
-### Example brief (planted scenario, 2026-12-12, sent in email 2)
-
-Written by hand from the real query results, to show the intended style.
+### When the fixed checks don't explain it (email 2)
 
 ```text
 VERDICT: Anomaly Confirmed - Cause Undetermined (Human Investigation Required)
 
-Conversion rate fell on 12 December. The drop is concentrated on mobile. The data can show where it happened, but not why.
+{One or two sentences: what happened and where.}
 
 THE NUMBERS
-- conversion_rate: 2.4% vs 4.1% baseline (-40%, threshold 35%)
+- {metric}: {value} vs {baseline} baseline ({±x%}, threshold {±t%})
 
-WHAT WAS CHECKED
-1. Completeness: 24/24 hours loaded, 3,612 records, 1.05x baseline. OK
-2. Consent mix: denied share 10.4% vs 9.9% baseline. Granted-only conversion rate 2.2% vs 3.7%. OK, does not explain the drop
-3. Segments: concentrated in mobile: 0.4% vs 2.9%. Least affected: desktop, 5.1% vs 4.9%. Mobile fell in every channel. Mobile Paid Social had 0 purchases from 487 sessions.
+SHOWN BY THE DATA
+1. Completeness: {hours}/24 hours loaded, {ratio}x baseline. OK
+2. Consent mix: denied share {x%} vs {y%} baseline. OK, does not explain it
+3. Segments: {where the change is, and where it is not, with numbers}
+
+MOST LIKELY EXPLANATION (NOT CONFIRMED)
+{The explanation, or: None of the tested explanations fits.}
+- For: {numbers and notes that fit}
+- Still open: {what the data can't show, or what speaks against it}
+
+OTHER EXPLANATIONS TESTED
+- {explanation}: less likely, because {number}
 
 SUGGESTED NEXT CHECK
-Check the site release log for mobile checkout changes on 11-12 December.
+{One action for a person that would confirm or reject the explanation}
+
+IDEA FOR A NEW CHECK
+{One check the analyst could add. Leave this part out if there is none}
+
+Baseline = previous 7 days. Figures are observed BigQuery export numbers, not GA4 UI modelled numbers.
+```
+
+### Example for email 2 (invented, the date is not in the data)
+
+```text
+VERDICT: Anomaly Confirmed - Cause Undetermined (Human Investigation Required)
+
+Average order value fell on 15 October. The change is in desktop Direct traffic only.
+
+THE NUMBERS
+- average_order_value: 410 SEK vs 640 SEK baseline (-36%, threshold 30%)
+
+SHOWN BY THE DATA
+1. Completeness: 24/24 hours loaded, 1.01x baseline. OK
+2. Consent mix: denied share 10.2% vs 9.8% baseline. OK, does not explain it
+3. Segments: desktop Direct 190 SEK vs 655 SEK, with 58 purchases vs 17 per day. All other segments are within 8% of the baseline
+
+MOST LIKELY EXPLANATION (NOT CONFIRMED)
+Staff or test orders of low value were counted as real purchases.
+- For: many more orders but normal sessions, in one segment only
+- Still open: the views can't show who placed the orders
+
+OTHER EXPLANATIONS TESTED
+- Discount campaign: less likely, because the other channels sold at normal prices
+
+SUGGESTED NEXT CHECK
+Look at the 15 October orders in the shop system and see if they are test orders.
 
 Baseline = previous 7 days. Figures are observed BigQuery export numbers, not GA4 UI modelled numbers.
 ```

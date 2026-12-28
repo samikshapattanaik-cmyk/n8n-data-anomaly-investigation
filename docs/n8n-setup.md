@@ -86,7 +86,7 @@ imported with its BigQuery and SMTP credentials (step 4).
 
 `Ctrl+C` stops the script. To see the two values again, run `node demo/local-demo.js --setup`.
 
-**What Claude can do in the demo.** Less than in the cloud: it can read the notes and query BigQuery, and nothing else. It has no shell. The
+**What Claude can do in the demo.** Less than in the cloud: it can read its instructions, the email template and the business notes, and query BigQuery. Nothing else. It has no shell. The
 script returns the brief to n8n, only to `http://localhost:5678`, and only if it has the right form and contains no email address. The hook and
 the read-only key apply as usual. The script listens on this computer only and refuses requests without the token.
 

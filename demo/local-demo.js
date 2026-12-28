@@ -77,7 +77,8 @@ function askClaude(breach) {
         try { event = JSON.parse(line); } catch { continue; }
         for (const server of (event.subtype === 'init' && event.mcp_servers) || []) log(`Connection ${server.name}: ${server.status}`);
         for (const part of (event.type === 'assistant' && event.message.content) || []) {
-          if (part.type === 'tool_use') log(`Claude: ${part.input.sql ? `query\n${part.input.sql}\n` : part.name}`);
+          if (part.type === 'tool_use') log(`Claude: ${part.input.sql ? `query\n${part.input.sql}\n` : `${part.name} ${path.basename(part.input.file_path || '')}`}`);
+          if (part.type === 'text' && !part.text.includes('"verdict"')) log(`Claude says: ${part.text}\n`);   // its reasoning between the queries
         }
         if (event.type === 'result') answer = event.result || '';
       }

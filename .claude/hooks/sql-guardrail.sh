@@ -6,7 +6,7 @@
 # BigQuery MCP calls: one SELECT / WITH statement, no mutating keywords,
 #                     no raw identifier fields, no raw dataset.
 # Bash calls:         only the curl POST that returns the brief to n8n.
-# Read calls:         only the .md and .sql files in this project.
+# Read calls:         only CLAUDE.md, the email template and the business notes.
 # Everything else:    blocked. That includes connectors such as Gmail and Drive,
 #                     the browser, web search, PowerShell and file edits.
 #
@@ -45,15 +45,19 @@ if [[ "$tool" == "Bash" ]]; then
   exit 0
 fi
 
-# --- Read: project notes and SQL only --------------------------------------
-# Keys, .env files, the CSV with raw ids and exported n8n flows are never .md or .sql.
+# --- Read: three files only -------------------------------------------------
+# Not keys, .env files or the CSV with raw ids. Also not the README, SCENARIOS.md or the SQL files,
+# because they hold the expected answers for the test dates.
 if [[ "$tool" == "Read" ]]; then
   # Same form for C:\x, C:/x and /c/x, in lower case because Windows ignores case.
   plain_path() { tr '\\' '/' <<<"$1" | tr '[:upper:]' '[:lower:]' | sed -E 's#^/([a-z])/#\1:/#; s#/+$##'; }
   file="$(plain_path "$(jq -r '.tool_input.file_path // ""' <<<"$payload")")"
   root="$(plain_path "${CLAUDE_PROJECT_DIR:-}")"
   [[ -n "$root" && "$file" == "$root"/* && "$file" != *..* ]] || block "only files inside this project may be read."
-  [[ "$file" == *.md || "$file" == *.sql ]] || block "only .md and .sql files may be read."
+  case "${file#"$root"/}" in
+    claude.md|reports/email_anomaly_alert_summary_template.md|context/business_notes.md) ;;
+    *) block "only CLAUDE.md, reports/email_anomaly_alert_summary_template.md and context/business_notes.md may be read." ;;
+  esac
   exit 0
 fi
 
